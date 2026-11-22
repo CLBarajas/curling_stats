@@ -29,6 +29,7 @@ def _load(name):
 
 cut = _load("cut")
 train = _load("train")
+from_session = _load("marks_from_session")
 
 TEE_Y = linetime.TEE_Y
 
@@ -336,3 +337,190 @@ def test_a_fold_naming_a_game_not_in_the_data_is_refused(tmp_path):
     with pytest.raises(SystemExit):
         train.main([str(tmp_path / "GA.npz"), "--out", str(tmp_path / "out"),
                     "--init", str(tmp_path / "none.pth"), "--folds", "GA+SL9", "--device", "cpu"])
+
+
+class TestTimelines:
+    def test_a_flat_directory_of_source_ids(self, tmp_path):
+        (tmp_path / "s_0abc.json").write_text("{}")
+        assert cut.timeline_path(tmp_path, "s_0abc") == tmp_path / "s_0abc.json"
+
+    def test_a_run_folder(self, tmp_path):
+        # A Rochester marks file's source id is its run: out/<run>/timeline.json.
+        (tmp_path / "rcc-b-1118-v3").mkdir()
+        (tmp_path / "rcc-b-1118-v3" / "timeline.json").write_text("{}")
+        assert cut.timeline_path(tmp_path, "rcc-b-1118-v3") == \
+            tmp_path / "rcc-b-1118-v3" / "timeline.json"
+
+    def test_neither_names_the_flat_file_it_looked_for(self, tmp_path):
+        assert cut.timeline_path(tmp_path, "s_0abc") == tmp_path / "s_0abc.json"
+
+
+class TestTrainingDevice:
+    @pytest.fixture(autouse=True)
+    def run_device(self, monkeypatch):
+        """The run's device as `device.use` sets it, put back after each test:
+        set straight into os.environ it would outlive the test, and put every
+        later one's release model on the Apple GPU."""
+        from curling_score.detect import device
+        monkeypatch.setenv(device.ENV_VAR, "")
+        monkeypatch.delenv(device.ENV_VAR)
+        monkeypatch.setattr(device, "use", lambda d: d is not None and
+                            monkeypatch.setenv(device.ENV_VAR, str(d)))
+
+    def test_default_is_cuda_if_there_is_one_else_the_cpu(self, monkeypatch):
+        monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
+        assert train.training_device(None) == "cuda"
+        monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
+        assert train.training_device(None) == "cpu"
+
+    def test_mps_becomes_the_run_s_device_so_scoring_reads_there_too(self, monkeypatch):
+        from curling_score.detect import device, releasemodel
+        monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
+        monkeypatch.setattr(torch.backends.mps, "is_available", lambda: True)
+        assert train.training_device("mps") == "mps"
+        assert device.chosen() == "mps" and releasemodel.placement() == "mps"
+
+    def test_mps_on_a_machine_without_one_is_refused(self, monkeypatch):
+        from curling_score.detect import device
+        monkeypatch.setattr(torch.backends.mps, "is_available", lambda: False)
+        with pytest.raises(SystemExit, match="Apple GPU"):
+            train.training_device("mps")
+        assert device.chosen() is None
+
+    def test_the_cpu_leaves_the_run_s_device_alone(self, monkeypatch):
+        from curling_score.detect import device
+        assert train.training_device("cpu") == "cpu" and device.chosen() is None
+
+
+# A mark_release.py session as it stands after marking: index.json's rocks
+# (frames 1/30 s apart from the tee) and marks.json.
+
+def session_rock(rid, end, rock, color, n=12, tag="B1118", yp0=3.0, chosen="random",
+                 seed=20261122):
+    return {"id": rid, "tag": tag, "video_id": "QU4XN1R19TA", "run": "rcc-b-1118-v3",
+            "title": "Sheet B, Bauman (red) v Ozarowsky (yellow)", "end": end, "rock": rock,
+            "color": color, "position": "lead", "label": f"{end}th end, lead's rock",
+            "t_release_s": 300.0 + 40 * rock, "chosen": chosen, "seed": seed,
+            "camera": "left", "end_camera": True,
+            "frames": [{"file": f"{rid}_{i:03d}.jpg", "o": round(1.0 + i / 30, 4),
+                        "yp": round(yp0 + 0.1 * i, 3)} for i in range(n)]}
+
+
+INDEX = [session_rock("B1118-e02r03", 2, 3, "red"), session_rock("B1118-e01r02", 1, 2, "yellow"),
+         session_rock("B1118-e01r01", 1, 1, "red"), session_rock("B1118-e03r04", 3, 4, "yellow")]
+MARKS = {"B1118-e02r03": round(1.0 + 5 / 30, 4), "B1118-e01r02": "held",
+         "B1118-e01r01": None}
+
+
+class TestMarksFromSession:
+    def doc(self, **kw):
+        return from_session.convert(INDEX, MARKS, marked="2026-11-22", **kw)
+
+    def test_the_game_is_named_as_the_marks_files_name_one(self):
+        doc, unmarked = self.doc()
+        assert unmarked == 1
+        assert list(doc) == ["source_id", "video_id", "game", "title", "marked", "fps", "seed",
+                             "tag", "definition", "rocks"]
+        assert (doc["source_id"], doc["video_id"], doc["tag"], doc["seed"]) == (
+            "rcc-b-1118-v3", "QU4XN1R19TA", "B1118", 20261122)
+        assert doc["fps"] == 30 and doc["game"] == 0 and doc["marked"] == "2026-11-22"
+
+    def test_rocks_are_in_throwing_order_and_unmarked_ones_left_out(self):
+        doc, _ = self.doc()
+        assert [r["id"] for r in doc["rocks"]] == ["B1118-e01r01", "B1118-e01r02", "B1118-e02r03"]
+
+    def test_an_off_mark_is_its_frame_and_the_frame_before(self):
+        off = self.doc()[0]["rocks"][2]
+        assert off["mark"] == "off" and off["frame"] == 5
+        assert off["o"] == pytest.approx(1.0 + 5 / 30, abs=1e-4)
+        assert (off["yp"], off["yp_prev"]) == (3.5, 3.4)
+        assert off["chosen"] == "random" and off["t_release_s"] == 300.0 + 40 * 3
+
+    def test_held_and_cant_tell_carry_no_frame(self):
+        rocks = self.doc()[0]["rocks"]
+        assert rocks[0] == {**{k: rocks[0][k] for k in ("id", "end", "rock", "color", "position",
+                                                         "label", "t_release_s", "chosen")},
+                            "mark": None}
+        assert rocks[1]["mark"] == "held" and "o" not in rocks[1] and "frame" not in rocks[1]
+
+    def test_off_on_the_first_frame_is_refused(self):
+        # A doubled Enter saved the next rock off at the frame it opened on.
+        with pytest.raises(ValueError, match="off at frame 1"):
+            from_session.convert(INDEX, {"B1118-e01r01": 1.0}, marked=None)
+
+    def test_off_at_the_tee_is_refused(self):
+        near = [session_rock("B1118-e01r01", 1, 1, "red", yp0=0.08)]
+        with pytest.raises(ValueError, match="nobody lets go"):
+            from_session.convert(near, {"B1118-e01r01": round(1.0 + 5 / 30, 4)}, marked=None)
+        # A metre past the tee is taken.
+        doc, _ = from_session.convert(near, {"B1118-e01r01": round(1.0 + 10 / 30, 4)},
+                                      marked=None)
+        assert doc["rocks"][0]["yp"] == pytest.approx(1.08)
+
+    def test_main_says_which_rock_to_mark_again(self, tmp_path):
+        session = tmp_path / "session"
+        session.mkdir()
+        (session / "index.json").write_text(json.dumps(INDEX))
+        (session / "marks.json").write_text(json.dumps({"B1118-e01r01": 1.0}))
+        with pytest.raises(SystemExit, match="B1118-e01r01.*mark it again"):
+            from_session.main([str(session), "--out", str(tmp_path / "x.json")])
+
+    def test_rocks_added_by_hand_take_the_shuffle_s_seed(self):
+        # mark_release.py --rocks 3:8 --chosen hard --append: no seed.
+        hard = INDEX + [session_rock("B1118-e03r08", 3, 8, "red", chosen="hard", seed=None)]
+        doc, _ = from_session.convert(hard, {**MARKS, "B1118-e03r08": "held"}, marked=None)
+        assert doc["seed"] == 20261122
+        assert [r["chosen"] for r in doc["rocks"]].count("hard") == 1
+
+    def test_a_session_of_hand_picked_rocks_has_no_seed(self):
+        hard = [session_rock("B1118-e03r08", 3, 8, "red", chosen="hard", seed=None)]
+        assert from_session.convert(hard, {}, marked=None)[0]["seed"] is None
+
+    def test_two_shuffles_in_one_game_name_no_option_that_is_not_there(self):
+        two = INDEX + [session_rock("B1118-e04r01", 4, 1, "red", seed=7)]
+        with pytest.raises(SystemExit) as got:
+            from_session.convert(two, MARKS, marked=None)
+        assert "values of seed" in str(got.value) and "--seed" not in str(got.value)
+
+    def test_every_option_an_error_names_is_one_main_takes(self, capsys):
+        import re
+        one = session_rock("B1118-e01r01", 1, 1, "red")
+
+        def other(**kw):
+            return {**session_rock("B1118-e01r02", 1, 2, "red"), **kw}
+        named = set()
+        for rocks in ([one, other(run="r2")], [one, other(video_id="v2")],
+                      [one, other(title="t2")], [one, other(seed=7)]):
+            with pytest.raises(SystemExit) as got:
+                from_session.convert(rocks, {}, marked=None)
+            named |= set(re.findall(r"--[a-z-]+", str(got.value)))
+        assert named == {"--source-id", "--tag", "--title"}
+        with pytest.raises(SystemExit):
+            from_session.main(["--help"])
+        usage = capsys.readouterr().out
+        assert all(flag in usage for flag in named)
+
+    def test_marks_for_rocks_the_session_lacks_are_refused(self):
+        with pytest.raises(SystemExit, match="does not have"):
+            from_session.convert(INDEX, {"B1118-e09r09": None}, marked=None)
+
+    def test_a_session_of_two_games_is_written_one_at_a_time(self):
+        two = INDEX + [session_rock("S2-e01r01", 1, 1, "red", tag="S2")]
+        with pytest.raises(SystemExit, match="--tag"):
+            from_session.convert(two, MARKS, marked=None)
+        doc, unmarked = from_session.convert(two, MARKS, tag="B1118", marked=None)
+        assert doc["tag"] == "B1118" and len(doc["rocks"]) == 3 and unmarked == 1
+
+    def test_main_writes_the_file_and_cut_reads_it(self, tmp_path, capsys):
+        session = tmp_path / "session"
+        session.mkdir()
+        (session / "index.json").write_text(json.dumps(INDEX))
+        (session / "marks.json").write_text(json.dumps(MARKS))
+        out = tmp_path / "rcc-b-1118-v3.json"
+        assert from_session.main([str(session), "--out", str(out), "--marked", "2026-11-22"]) == 0
+        assert "3 rocks (1 off, 1 held, 1 can't tell), 1 not marked yet" in capsys.readouterr().out
+        doc = json.loads(out.read_text())
+        assert cut.tag_of(doc) == "B1118"
+        # The mark's time in the video, as cut_game takes it.
+        off = doc["rocks"][2]
+        assert off["t_release_s"] + off["o"] == pytest.approx(420.0 + 1.0 + 5 / 30, abs=1e-4)

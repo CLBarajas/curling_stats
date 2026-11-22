@@ -17,6 +17,10 @@ in half precision, as it will be served.
         --out /data/wdd/scratch/release/run1 --init resnet18-f37072fd.pth \\
         --folds "SL1+SL2+SL3+SL4+SL5,SL1,SL2,SL3,SL4,SL5,T1020" --save weights/release1.pt
 
+    # Rochester's crops, on a Mac's GPU:
+    python scripts/release/train.py out/release-crops/*.npz --out out/release-run1 \\
+        --init resnet18-f37072fd.pth --device mps
+
 ``--init`` is torchvision's ImageNet ResNet-18 (a ``state_dict``); every
 weight but the final layer starts from it. A fold is games joined by "+",
 held out together; the default is every game alone. ``results.json`` in
@@ -278,6 +282,25 @@ def save(model, path):
                 for k, v in model.state_dict().items()}, path)
 
 
+def training_device(asked) -> str:
+    """The device to train on: ``asked``, else cuda if there is one, else the
+    cpu. Asking for ``mps`` also makes it the run's device (`device.use`), so
+    `releasemodel._load` scores the held-out rocks there too, in float32, as
+    a ``--device mps`` analysis on the same Mac would read them; CUDA, where
+    there is one, still scores them in half precision."""
+    import torch
+
+    from curling_score.detect import device as device_mod
+
+    if asked is None:
+        return "cuda" if torch.cuda.is_available() else "cpu"
+    if str(asked).split(":")[0].lower() == "mps":
+        if not torch.backends.mps.is_available():
+            raise SystemExit("--device mps: this machine has no Apple GPU torch can use")
+        device_mod.use(asked)
+    return asked
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("data", nargs="+", help="cut.py's <tag>.npz files")
@@ -288,8 +311,10 @@ def main(argv=None):
     ap.add_argument("--epochs", type=int, default=EPOCHS)
     ap.add_argument("--batch", type=int, default=BATCH)
     ap.add_argument("--device", default=None,
-                    help="for training; default cuda if there is one. Held-out rocks are "
-                         "scored as releasemodel._load runs them, on cuda if there is one")
+                    help="cuda, mps or cpu, for training; default cuda if there is one, else the "
+                         "cpu. Held-out rocks are scored as releasemodel._load runs them: on cuda "
+                         "in half precision if there is one, else on the Apple GPU in float32 "
+                         "with --device mps, else on the cpu")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--save", help="train on every rock after the folds and write the weights here")
     args = ap.parse_args(argv)
@@ -297,8 +322,7 @@ def main(argv=None):
     data = Data(args.data)
     games = sorted({m["game"] for m in data.meta})
     folds = folds_of(args.folds, games)
-    import torch
-    device = args.device or ("cuda" if torch.cuda.is_available() else "cpu")
+    device = training_device(args.device)
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     print(f"{len(data.meta)} rocks, {len(data.crops)} frames, games {games}, on {device}",

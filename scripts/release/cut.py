@@ -13,6 +13,9 @@ delivery path. A model trained on these sees exactly what it will be served.
     python scripts/release/cut.py datasets/releasemarks/s_*.json \\
         --timelines /data/wdd/scratch/body/tl --videos /data/wdd/scratch/body/videos \\
         --out /data/wdd/scratch/release/crops
+    # Rochester's marks, on a Mac: --timelines finds out/<run>/timeline.json
+    python scripts/release/cut.py datasets/releasemarks/rcc-b-1118-v3.json \\
+        --timelines out --videos ~/.cache/curling_score/videos --out out/release-crops
 
 Per marks file, one ``<tag>.npz`` in ``--out``:
 
@@ -174,10 +177,24 @@ def cut_game(marks, tl, video):
             "offs": np.array(offs), "meta": json.dumps(meta)}
 
 
+def timeline_path(timelines, source_id) -> Path:
+    """The timeline the marks were made on: ``<source_id>.json`` in
+    ``timelines``, else a run folder's ``<source_id>/timeline.json`` -- a
+    Rochester marks file's source id is its run, so ``--timelines out``
+    finds ``out/<run>/timeline.json``."""
+    flat = Path(timelines) / f"{source_id}.json"
+    run = Path(timelines) / source_id / "timeline.json"
+    if flat.is_file() or not run.is_file():
+        return flat
+    return run
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("marks", nargs="+", help="datasets/releasemarks/<source>.json files")
-    ap.add_argument("--timelines", required=True, help="a directory of <source_id>.json")
+    ap.add_argument("--timelines", required=True,
+                    help="a directory of <source_id>.json, or of run folders "
+                         "<source_id>/timeline.json")
     ap.add_argument("--videos", required=True, help="a directory of <video_id>.mp4")
     ap.add_argument("--out", required=True)
     args = ap.parse_args(argv)
@@ -191,7 +208,7 @@ def main(argv=None):
             # remarks-*.json: the same rocks marked again, to measure the marks.
             print(f"{path}: not one game's marks, skipped", flush=True)
             continue
-        tl = json.loads((Path(args.timelines) / f"{marks['source_id']}.json").read_text())
+        tl = json.loads(timeline_path(args.timelines, marks["source_id"]).read_text())
         video = Path(args.videos) / f"{marks['video_id']}.mp4"
         tag = tag_of(marks)
         print(f"{tag}: {path}, {len(marks['rocks'])} rocks", flush=True)

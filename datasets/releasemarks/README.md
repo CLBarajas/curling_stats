@@ -24,6 +24,18 @@ wrong) -- score the two apart; only `random` is a fair sample.
 Along the sheet one image row is 6-13 cm past the tee on these cameras, so a
 `yp` is good to a few tenths of a metre, not to the centimetre.
 
+Rochester's marks are made the same way on its end cameras, the camera just
+past the throwing end's hog line looking back at the hack. Its picture stops
+just past that hog line, so a rock's frames stop once the rock has left it
+(`mark_release.EDGE_M`), and a hand still on then is `held`. A session is
+written as a marks file by `scripts/release/marks_from_session.py`; its
+`source_id` is the run (`rcc-b-1118-v3`), its `frame` the marked frame's
+index from 0, and every rock of the game is `chosen` `random`, shuffled by the
+file's `seed`, so any first part of it marked in order is a fair sample. Rocks
+added to a session by hand (`--chosen hard --append`) carry no seed; the
+file's is the shuffle's. An `off` on a rock's first frame or under 1 m past the
+tee is refused, by the page and by the converter: nobody lets go there.
+
 Crops for training the release model are no longer cut from the marking
 frames: `scripts/release/cut.py` cuts each marked rock through the production
 crop code (`longview.decode` under a `LaneKeeper`, then
