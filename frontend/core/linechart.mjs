@@ -52,7 +52,8 @@ export function lineChartGeometry(shot, doc, box = LINEBOX) {
   if (why) {
     // No delivery to show: the strip, the whole sheet, the whole height.
     const top = { ...STRIPBOX, w: Wt, h };
-    return { w, h, why, top: { x: pad.l, y: 0, w: Wt, h, shapes: stripShapes(stripGeometry(shot, top)) },
+    const shapes = stripShapes(stripGeometry(shot, top));
+    return { w, h, why, top: { x: pad.l, y: 0, w: Wt, h, shapes }, estimated: !!shapes.est,
              bottom: null, funnel: null, labels: farLabels(top, pad.l),
              acrossTop: acrossOf(top), acrossBottom: null, every: null };
   }
@@ -65,9 +66,12 @@ export function lineChartGeometry(shot, doc, box = LINEBOX) {
   const g = { ...g0, aimLabel: null };
   const kx = Wt / (2 * top.half);
   const xl = pad.l + Wt / 2 + g0.win.x0 * kx;
+  const shapes = stripShapes(stripGeometry(shot, top));
   return {
     w, h, why: null,
-    top: { x: pad.l, y: 0, w: Wt, h: Ht, shapes: stripShapes(stripGeometry(shot, top)) },
+    top: { x: pad.l, y: 0, w: Wt, h: Ht, shapes },
+    // The top strip draws the estimated middle of the sheet (dotted): the card says so.
+    estimated: !!shapes.est,
     bottom: { x: 0, y: Ht + G, w, h: Hb, g: { ...g, legendAt: quietCorner(g) } },
     funnel: { xl: r1(xl), xr: r1(xl + g0.win.span * kx), yt: Ht,
               bl: g0.plot.x, br: r1(g0.plot.x + g0.plot.w), yb: Ht + G + g0.plot.y },

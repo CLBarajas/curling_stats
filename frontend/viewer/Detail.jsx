@@ -1,8 +1,8 @@
 /* Detail: was this rock thrown at the skip's broom? The whole sheet as a strip
  * beside (the phone) or above (the desktop) six figures. Everything it draws
  * comes from core/line.mjs; this file only turns it into markup. */
-import { DESKBOX, DESKDELIVERYBOX, deliveryGeometry, deliveryReadable, deliveryReason, lineFigures,
-         sideways, stripGeometry, stripShapes } from "../core/index.mjs";
+import { DESKBOX, DESKDELIVERYBOX, EST_WORDS, deliveryGeometry, deliveryReadable, deliveryReason, hasEstimate,
+         lineFigures, sideways, stripGeometry, stripShapes } from "../core/index.mjs";
 import { PAINT } from "../core/constants.mjs";
 import { DeliveryChart, deliveryLabel, dotColours } from "./Delivery.jsx";
 
@@ -35,6 +35,13 @@ export function Strip({ shot, shapes: s, label, fluid, className = "dstrip", at 
       ))}
       {s.aim ? <polyline points={s.aim} fill="none" stroke={MUTED} strokeWidth={1.4} strokeDasharray="4 3" /> : null}
       {s.ext ? <polyline points={s.ext} fill="none" stroke={PAINT.accent} strokeWidth={1.2} strokeDasharray="2 2.5" /> : null}
+      {/* The middle of the sheet no camera sees, estimated: the path's colour,
+          lighter and dotted, under the tracked strokes it joins. Stroke
+          attributes only (no ids): two strips can be on one page. */}
+      {s.est ? (
+        <polyline points={s.est} fill="none" stroke={GOLD} strokeOpacity={0.6} strokeWidth={1.8}
+                  strokeLinecap="round" strokeDasharray="0.1 3.4" />
+      ) : null}
       {s.thrown ? <polyline points={s.thrown} fill="none" stroke={PAINT.accent} strokeWidth={2.4} /> : null}
       {s.path ? <polyline points={s.path} fill="none" stroke={GOLD} strokeWidth={2.2} strokeLinejoin="round" /> : null}
       {s.miss ? (
@@ -58,9 +65,14 @@ export function Strip({ shot, shapes: s, label, fluid, className = "dstrip", at 
 // A doubles rock nobody held a broom for has no intended line to show
 // against the thrown one, and no curl direction to call "wide" against.
 export const isBroomless = shot => !shot?.target_broom && shot?.line?.at_tee != null;
-const stripWords = shot => isBroomless(shot)
-  ? { seen: "the thrown line and where the rock went", wideGloss: "" }
-  : { seen: "the intended line, the thrown line and where the rock went", wideGloss: " · wide = the side away from the curl" };
+// With the estimated middle of the sheet drawn, the label and the caption say
+// what the dots are: estimated, never tracked.
+const stripWords = shot => {
+  const w = isBroomless(shot)
+    ? { seen: "the thrown line and where the rock went", wideGloss: "" }
+    : { seen: "the intended line, the thrown line and where the rock went", wideGloss: " · wide = the side away from the curl" };
+  return hasEstimate(shot) ? { ...w, seen: `${w.seen}; ${EST_WORDS}`, estGloss: ` · ${EST_WORDS}` } : { ...w, estGloss: "" };
+};
 
 /* The figures. The phone stacks them; the desktop card's CSS lays them
  * out three across. `children` is a last cell after them (the portrait iPad's
@@ -83,7 +95,7 @@ export function Figures({ figures, children }) {
 export function Detail({ shot, doc }) {
   const f = lineFigures(shot, doc);
   if (f.predates) return <p className="dnone">{f.reason}</p>;
-  const { seen, wideGloss } = stripWords(shot);
+  const { seen, wideGloss, estGloss } = stripWords(shot);
   return (
     <>
       <div className="dbody">
@@ -91,7 +103,7 @@ export function Detail({ shot, doc }) {
                label={`The sheet from above, thrower at the bottom: ${seen}`} />
         <Figures figures={f.figures} />
       </div>
-      <p className="dcap">Sheet from above, thrower at the bottom · across ×3 · figures ±2 in{wideGloss}</p>
+      <p className="dcap">Sheet from above, thrower at the bottom · across ×3 · figures ±2 in{wideGloss}{estGloss}</p>
     </>
   );
 }
@@ -106,7 +118,7 @@ export function DeskDetail({ shot, doc }) {
   if (!shot) return <p className="dnone">No rocks were detected in this end</p>;
   const f = lineFigures(shot, doc);
   if (f.predates) return <p className="dnone">{f.reason}</p>;
-  const { seen, wideGloss } = stripWords(shot);
+  const { seen, wideGloss, estGloss } = stripWords(shot);
   const measured = deliveryReadable(doc);
   const why = measured ? deliveryReason(shot, doc) : null;
   const g = measured && !why ? deliveryGeometry(shot, DESKDELIVERYBOX) : null;
@@ -117,7 +129,7 @@ export function DeskDetail({ shot, doc }) {
       {g ? <DeliveryChart g={g} label={deliveryLabel(shot, true, g)} fluid /> : null}
       {why ? <p className="dlvnone">{why}</p> : null}
       <Figures figures={f.figures} />
-      <p className="dcap">Sheet from above, thrower at the left · across ×1.5 · figures ±2 in{wideGloss}
+      <p className="dcap">Sheet from above, thrower at the left · across ×1.5 · figures ±2 in{wideGloss}{estGloss}
         {g ? ` · below it, the hack to 1.5 m past the hog line, across ×${g.stretch}, a dot every ${g.every.short}`
              + dotColours(g) : ""}</p>
     </>

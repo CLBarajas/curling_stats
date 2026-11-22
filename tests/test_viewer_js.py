@@ -3103,6 +3103,288 @@ class TestTheStripOnItsSide:
         assert run_js("out(sideways(stripShapes(stripGeometry(null, DESKBOX))));") is None
 
 
+# The Ozarowsky game (sheet B 11/18), the 11/22 study's fill of it and Will's
+# Granite game (VXU9xwmugRg) charted by this branch, all local runs in the
+# clone's ignored out/ (a worktree under .wt/ reads its main clone's): the
+# tests on them skip on a machine without them.
+_ROOT = Path(__file__).resolve().parents[1]
+MAIN_OUT = next((d for d in (_ROOT / "out", _ROOT.parents[1] / "out")
+                 if (d / "rcc-b-1118-v3/timeline.json").exists()), _ROOT / "out")
+OZAROWSKY = MAIN_OUT / "rcc-b-1118-v3/timeline.json"
+MIDSHEET_FILL = MAIN_OUT / "midsheet-1122/gapfill/midsheet_fill.json"
+GRANITE = MAIN_OUT / "granite-check/rcc/timeline.json"
+
+
+def rochester_rock(**kw):
+    """A Rochester rock: the throwing end camera's delivery and hog_path to
+    just past the hog line, the destination camera's path from just before
+    the far one, both crossings timed, and no final line (final_refused)."""
+    t_rel, v = 100.0, 2.2
+    x_of = lambda y: round(-0.2 + 0.02 * (28.488 - y), 4)     # noqa: E731  dx/ds 0.02, x -0.2 at the line
+    delivery = []
+    for i in range(0, 111):
+        t = i * 0.05
+        y = 33.0 - v * t
+        if y < 27.55:
+            break
+        delivery.append([round(t, 3), round(y, 3), x_of(y)])
+    line = {"start": {"x": -0.29, "y": 38.07}, "at_hog": {"x": -0.2, "offset_m": None},
+            "at_broom": None, "at_tee": None, "side": None, "curl": "right",
+            "final_refused": True, "fit": None,
+            "delivery": delivery,
+            "hog_path": [[y, x_of(y)] for y in (31.5, 30.5, 29.5, 28.5, 27.6)],
+            "path": [[y, round(0.3 - 0.05 * (y - 6.543), 4)] for y in (6.9, 6.5, 6.0, 5.5, 5.0, 4.0, 3.0, 2.0, 1.3)]}
+    line.update(kw.pop("line", {}))
+    base = dict(target_broom={"x": 0.4, "y": 0.3}, delivered_stone_index=0,
+                stones=[{"color": "red", "x": 0.75, "y": 1.3}], t_release_s=t_rel,
+                t_hog_s=round(t_rel + (33.0 - 28.488) / v, 3), v_hog_m_s=2.1,
+                t_far_s=round(t_rel + (33.0 - 28.488) / v + 14.0, 3), reason="rest", line=line)
+    base.update(kw)
+    return shot(3, "red", "second", **base)
+
+
+class TestTheMiddleOfTheSheet:
+    """Rochester's unseen middle (core/midsheet.mjs): an estimated path,
+    dotted under the tracked strokes, only between two seen ends and never
+    for a hogged rock. It is drawn and never measured from."""
+
+    def mid(self, s):
+        return run_js(f"out(midsheetOf({json.dumps(s)}));")
+
+    def test_a_rock_seen_at_both_ends_gets_one_from_the_last_tracked_point_to_the_first(self):
+        s = rochester_rock()
+        m = self.mid(s)
+        assert m["timed"] is True and m["timing"] == "measured"
+        assert m["model"] in ("hermite_time", "const_lateral_accel")
+        assert m["pts"][0] == s["line"]["hog_path"][-1] and m["pts"][-1] == s["line"]["path"][0]
+        inner = m["pts"][1:-1]
+        assert inner and all(6.9 < y < 27.6 for y, _ in inner)
+        # Every 0.5 m from the near crossing's stone centre to the far one's.
+        ys = [y for y, _ in m["grid"]]
+        assert ys[0] == 28.488 and ys[-1] == 6.543 and len(ys) == 45
+        assert ys[1] == pytest.approx(27.988)
+        # It meets both seams: the near fit's x at the line, the far fit's at the far line.
+        assert m["grid"][0][1] == pytest.approx(-0.2, abs=0.002)
+        assert m["grid"][-1][1] == pytest.approx(0.3, abs=0.002)
+        assert (m["t_hog_s"], m["t_far_s"]) == pytest.approx((s["t_hog_s"], s["t_far_s"]), abs=0.01)
+        # The speed is the delivery's own at the line, not hogtime's band mean.
+        assert m["v_hog_m_s"] == pytest.approx(2.2, abs=0.01)
+
+    def test_no_line_or_one_end_has_none(self):
+        assert self.mid(shot(1, "red", "lead", line=None)) is None
+        assert self.mid(rochester_rock(line={"path": []})) is None
+        assert self.mid(rochester_rock(line={"path": [[6.9, 0.3]]})) is None
+        assert self.mid(rochester_rock(line={"hog_path": []})) is None
+        assert self.mid(None) is None
+
+    def test_ends_away_from_rochesters_hand_offs_have_none(self):
+        """Only where the throwing camera's track ends near its hog line and
+        the destination camera's starts near the far one: a track that runs
+        on past either (Granite's long cameras, or a stray one) has none."""
+        s = rochester_rock(line={"path": [[y, 0.3] for y in (25.0, 20.0, 10.0, 2.0)]})
+        assert self.mid(s) is None
+        assert self.mid(rochester_rock(line={"hog_path": [[31.5, -0.2], [9.8, 0.1]]})) is None
+        assert self.mid(TestLineFigures().measured()) is None
+
+    GRANITE_HOG_PATH = [[31.5, -0.17], [30.5, -0.19], [29.5, -0.21], [28.5, -0.2], [27.6, -0.218],
+                        [26.0, -0.25], [24.5, -0.28], [23.05, -0.31]]
+    GRANITE_PATH = [[19.9, -0.38], [17.0, -0.33], [13.0, -0.2], [10.0, -0.02], [7.0, 0.27],
+                    [6.5, 0.3], [6.0, 0.33], [5.5, 0.35], [5.0, 0.38], [4.0, 0.43], [3.0, 0.48],
+                    [2.0, 0.53], [1.3, 0.56]]
+
+    def test_a_granite_shaped_rock_has_none(self):
+        """Will's Granite game (VXU9xwmugRg): a full delivery, hog_path on to
+        about y 23 and path from about 19.9, 3.15 m apart. Both seams fit, so
+        only where the tracks end keeps it out; the same rock cut back to
+        Rochester's hand-offs gets one."""
+        granite = rochester_rock(line={"hog_path": self.GRANITE_HOG_PATH, "path": self.GRANITE_PATH})
+        cut = rochester_rock(line={"hog_path": [p for p in self.GRANITE_HOG_PATH if p[0] >= 27.6],
+                                   "path": [p for p in self.GRANITE_PATH if p[0] <= 7.0]})
+        assert self.mid(cut) is not None
+        for s in (granite, dict(granite, line=dict(granite["line"], final_refused=False,
+                                                    at_broom={"x": 0.35, "miss_m": 0.05}))):
+            assert self.mid(s) is None
+            assert run_js(f"out(stripGeometry({json.dumps(s)}).est);") is None
+            assert run_js(f"out(hasEstimate({json.dumps(s)}));") is False
+        # Either end alone away from its hand-off is enough.
+        assert self.mid(rochester_rock(line={"hog_path": self.GRANITE_HOG_PATH, "path": cut["line"]["path"]})) is None
+        assert self.mid(rochester_rock(line={"hog_path": cut["line"]["hog_path"], "path": self.GRANITE_PATH})) is None
+
+    def test_the_hand_offs_sit_where_rochesters_cameras_hand_off(self):
+        near, far = run_js("out([MID_SEEN_NEAR, MID_SEEN_FAR]);")
+        # Every local Rochester chart: hog_path ends at 27.57 to 29.32 m, path
+        # starts at 5.19 to 7.17 m. Granite's: 22.66 to 24.68, and 3.39 to 23.96.
+        assert 24.68 < near < 27.57 and 7.17 < far < 10.0
+        hp = [[31.5, -0.26], [30.0, -0.23], [28.6, -0.203], [near + 0.01, -0.2]]
+        assert self.mid(rochester_rock(line={"hog_path": hp})) is not None
+        assert self.mid(rochester_rock(line={"hog_path": hp[:-1] + [[near - 0.01, -0.2]]})) is None
+        path = rochester_rock()["line"]["path"]
+        assert self.mid(rochester_rock(line={"path": [[far - 0.01, 0.233]] + path})) is not None
+        assert self.mid(rochester_rock(line={"path": [[far + 0.01, 0.233]] + path})) is None
+
+    def test_a_hogged_rock_has_none_whichever_way_the_chart_says_so(self):
+        assert self.mid(rochester_rock(shot_type="hogged")) is None
+        assert self.mid(rochester_rock(miss_reason=" Hogged ")) is None
+        assert self.mid(rochester_rock(reason="hogged", t_far_s=None)) is None
+        # classify.py's own exception: a far crossing timed means it was not hogged.
+        assert self.mid(rochester_rock(reason="hogged")) is not None
+        assert run_js(f"out(stripGeometry({json.dumps(rochester_rock(shot_type='hogged'))}).est);") is None
+
+    def test_without_a_far_crossing_the_split_is_estimated_from_the_speed(self):
+        m = self.mid(rochester_rock(t_far_s=None))
+        assert m["timing"] == "estimated" and m["timed"] is True
+        # a(v0) = 0.0897 - 0.0140 v0
+        assert m["decel_m_s2"] == pytest.approx(0.0897 - 0.0140 * 2.2, abs=1e-4)
+
+    def test_a_speed_the_split_cannot_have_is_pinned(self):
+        # 14 s hog to hog is 1.57 m/s on average: 3.5 at the line would mean
+        # slowing at 0.28 m/s^2, outside what is believed.
+        s = rochester_rock(line={"delivery": []}, v_hog_m_s=3.5)
+        m = self.mid(s)
+        assert m["timing"] == "pinned_a"
+        assert 0.03 <= m["decel_m_s2"] <= 0.2
+
+    def test_with_no_timing_at_all_the_curve_is_in_distance(self):
+        s = rochester_rock(line={"delivery": []}, t_hog_s=None, t_far_s=None, v_hog_m_s=None)
+        m = self.mid(s)
+        assert m["timed"] is False and m["timing"] is None
+        assert m["model"] in ("hermite_y", "const_lateral_y")
+        assert m["grid"][0][1] == pytest.approx(-0.2, abs=0.002)
+        assert m["grid"][-1][1] == pytest.approx(0.3, abs=0.002)
+
+    def test_an_end_camera_that_stops_short_of_the_hog_line_still_joins(self):
+        """Sheet C's throwing camera ends near y 28.64, before the line."""
+        s = rochester_rock(line={"hog_path": [[31.5, -0.26], [30.0, -0.23], [28.64, -0.203]]})
+        m = self.mid(s)
+        assert m["pts"][0] == [28.64, -0.203] and m["pts"][1][0] == 28.488
+
+    def test_it_feeds_no_figure_and_touches_no_track(self):
+        s = rochester_rock()
+        got = run_js(f"const s = {json.dumps(s)}; const before = JSON.stringify(s);"
+                     "midsheetOf(s); stripGeometry(s);"
+                     "out([JSON.stringify(s) === before, trackPoints(s).length]);")
+        assert got == [True, len(s["line"]["path"])]
+        src = (Path(__file__).resolve().parents[1] / "frontend/core/line.mjs").read_text()
+        # Called once, inside stripGeometry: lineFigures, lineNumbers and the
+        # House track never see it.
+        assert src.count("midsheetOf(") == 1
+        i = src.index("midsheetOf(shot)")
+        assert src.rindex("export function", 0, i) == src.index("export function stripGeometry(")
+
+    def test_final_refused_still_draws_no_extension_and_no_miss(self):
+        g = run_js(f"out(stripGeometry({json.dumps(rochester_rock())}));")
+        assert g["ext"] is None and g["miss"] is None
+        assert g["thrown"] and g["path"] and g["est"]
+        first, last = g["est"].split()[0], g["est"].split()[-1]
+        assert first == g["thrown"].split()[-1] and last == g["path"].split()[0]
+        shapes = run_js(f"out(stripShapes(stripGeometry({json.dumps(rochester_rock())})));")
+        assert shapes["est"] == g["est"]
+
+    def test_the_other_branches_carry_it_too(self):
+        broomless = rochester_rock(target_broom=None, line={"final_refused": False, "at_tee": {"x": 0.3}})
+        g = run_js(f"out(stripGeometry({json.dumps(broomless)}));")
+        assert g["est"] and g["ext"]
+        normal = rochester_rock(line={"final_refused": False, "at_broom": {"x": 0.35, "miss_m": 0.05}})
+        g = run_js(f"out(stripGeometry({json.dumps(normal)}));")
+        assert g["est"] and g["ext"]
+        no_broom = rochester_rock(target_broom=None, line={"final_refused": False})
+        assert run_js(f"out(stripGeometry({json.dumps(no_broom)}).est);") is None
+
+    def test_on_its_side_it_turns_with_the_rest(self):
+        s = rochester_rock()
+        got = run_js(f"const u = stripShapes(stripGeometry({json.dumps(s)}, DESKBOX)); const t = sideways(u);"
+                     "out([u.est, t.est, u.h]);")
+        upright, turned, length = got
+        assert turned and len(turned.split()) == len(upright.split())
+        for a, b in zip(upright.split(), turned.split()):
+            x, y = (float(v) for v in a.split(","))
+            tx, ty = (float(v) for v in b.split(","))
+            assert (tx, ty) == pytest.approx((length - y, x), abs=0.06)
+
+    def test_the_line_card_draws_it_and_says_so(self):
+        lc = run_js(f"out(lineChartGeometry({json.dumps(rochester_rock())}, {{schema_version: 10}}, LINEBOX));")
+        assert lc["estimated"] is True and lc["top"]["shapes"]["est"]
+        lc = run_js(f"out(lineChartGeometry({json.dumps(rochester_rock(shot_type='hogged'))}, "
+                    "{schema_version: 10}, LINEBOX));")
+        assert lc["estimated"] is False
+
+    def test_the_words_say_estimated_never_tracked(self):
+        words = run_js("out(EST_WORDS);")
+        assert "estimated" in words and "dotted" in words
+        assert "track" not in words and "watch" not in words
+        viewer = Path(__file__).resolve().parents[1] / "frontend/viewer"
+        detail = (viewer / "Detail.jsx").read_text()
+        assert "estGloss" in detail and "hasEstimate(shot)" in detail and "${EST_WORDS}" in detail
+        for name in ("Side.jsx", "LineChart.jsx"):
+            assert "lc.estimated ?" in (viewer / name).read_text(), name
+        assert [run_js(f"out(hasEstimate({json.dumps(s)}));")
+                for s in (rochester_rock(), rochester_rock(shot_type="hogged"))] == [True, False]
+
+    def test_the_stroke_is_dotted_lighter_and_under_the_tracked_ones(self):
+        src = (Path(__file__).resolve().parents[1] / "frontend/viewer/Detail.jsx").read_text()
+        i_ext, i_est, i_thrown, i_path = (src.index("{s.ext ?"), src.index("{s.est ?"),
+                                          src.index("{s.thrown ?"), src.index("{s.path ?"))
+        assert i_ext < i_est < i_thrown < i_path
+        est = src[i_est:src.index(": null}", i_est)]
+        assert "strokeDasharray=" in est and "strokeOpacity={0.6}" in est
+        for banned in ("<defs", " id=", "clipPath", "Gradient", "url(#"):
+            assert banned not in est
+
+    @pytest.mark.skipif(not (OZAROWSKY.exists() and MIDSHEET_FILL.exists()),
+                        reason="the Ozarowsky run and the 11/22 fill are local")
+    def test_it_agrees_with_the_study_on_the_ozarowsky_game(self):
+        """Within 1 cm, at every 0.5 m, on every rock both draw. The study
+        draws E2/R3 (rock 5) nowhere (no speed it believed, no far crossing);
+        here it gets the untimed curve. Ten rocks get none: three with no
+        line, four with no path, three hogged."""
+        tl = json.loads(OZAROWSKY.read_text())
+        fill = json.loads(MIDSHEET_FILL.read_text())
+        shots = []
+        for e in tl["games"][0]["ends"]:
+            seen = {"red": 0, "yellow": 0}
+            for s in sorted(e["shots"], key=lambda s: s["number"]):
+                seen[s["color"]] += 1
+                team = "R" if s["color"] == "red" else "B"
+                shots.append((f"E{e['number']}/{team}{seen[s['color']]} (rock {s['number']})", s))
+        got = run_js(f"const rocks = {json.dumps(shots)};"
+                     "out(rocks.map(([id, s]) => [id, midsheetOf(s), isHogged(s), !!s.line]));")
+        fx = {r["rock"]: r for r in fill["rocks"]}
+        worst, both, only_here, none = 0.0, 0, [], []
+        for rid, m, hogged, has_line in got:
+            if m is None:
+                assert rid not in fx, rid
+                none.append((rid, "hogged" if hogged else "line" if has_line else "no line"))
+                continue
+            if rid not in fx:
+                only_here.append((rid, m["model"], m["timed"]))
+                continue
+            both += 1
+            ref = {f"{p[1]:.3f}": p[2] for p in fx[rid]["points"]}
+            assert len(m["grid"]) == len(ref), rid
+            for y, x in m["grid"]:
+                worst = max(worst, abs(ref[f"{y:.3f}"] - x))
+            assert (m["model"], m["timing"]) == (fx[rid]["model"], fx[rid]["timing"]), rid
+        assert both == len(fx) == 85
+        assert worst <= 0.01
+        assert [r for r, *_ in only_here] == ["E2/R3 (rock 5)"] and only_here[0][2] is False
+        assert sorted(w for _, w in none) == ["hogged"] * 3 + ["line"] * 4 + ["no line"] * 3
+
+    @pytest.mark.skipif(not GRANITE.exists(), reason="the Granite run is local")
+    def test_a_granite_chart_gets_none(self):
+        """Granite's long cameras see the middle: of its rocks tracked at both
+        ends (192 of 208; 83 with the two tracks over 3 m apart, up to 19.6
+        m), not one gets an estimate, in the strip or in its words."""
+        got = run_js("const fs = await import('node:fs');"
+                     f"const tl = JSON.parse(fs.readFileSync({str(GRANITE)!r}, 'utf8'));"
+                     "const shots = tl.games.flatMap(g => g.ends.flatMap(e => e.shots));"
+                     "const both = shots.filter(s => s.line?.hog_path?.length >= 2 && s.line?.path?.length >= 2);"
+                     "out([shots.length, both.length, shots.filter(s => midsheetOf(s)).length,"
+                     " shots.filter(s => stripGeometry(s)?.est).length, shots.filter(hasEstimate).length]);")
+        n, both, *est = got
+        assert n > 0 and both >= 150
+        assert est == [0, 0, 0]
+
+
 class TestTheChartPanelList:
     SRC = Path(__file__).resolve().parents[1] / "frontend/viewer/ChartPanel.jsx"
 

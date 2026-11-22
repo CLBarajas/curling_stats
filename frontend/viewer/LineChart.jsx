@@ -4,6 +4,7 @@
  * each clips to its own box with no clipPath -- and so with no ids, beside the
  * page's other charts. */
 import { PAINT } from "../core/constants.mjs";
+import { EST_WORDS } from "../core/index.mjs";
 import { DeliveryChart, deliveryLabel } from "./Delivery.jsx";
 import { Strip } from "./Detail.jsx";
 
@@ -19,7 +20,8 @@ export function LineChart({ shot, lc }) {
       <rect x={lc.top.x} y={lc.top.y} width={lc.top.w} height={lc.top.h} fill={PAINT.ice}
             stroke={PAINT.iceLine} strokeWidth={0.8} />
       <Strip shot={shot} shapes={lc.top.shapes} className="lc-top" at={{ x: lc.top.x, y: lc.top.y }}
-             label="The far end of the sheet: the broom, the house, and where the rock went" />
+             label={"The far end of the sheet: the broom, the house, and where the rock went"
+                    + (lc.estimated ? `; ${EST_WORDS}` : "")} />
       {lc.labels.map(t => (
         <text key={t.kind} x={t.x} y={t.y} fontSize={9} textAnchor="end"
               fill={t.kind === "hog" ? PAINT.red : MUTED}>{t.text}</text>

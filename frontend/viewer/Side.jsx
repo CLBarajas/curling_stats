@@ -5,7 +5,7 @@
  * carry -- theirs, and the #flags and #endBox passed in -- are never in the
  * page twice. */
 import { useLayoutEffect, useRef, useState } from "react";
-import { LINEBOX, lineChartGeometry, lineFigures } from "../core/index.mjs";
+import { EST_WORDS, LINEBOX, lineChartGeometry, lineFigures } from "../core/index.mjs";
 import { dotColours } from "./Delivery.jsx";
 import { Figures, isBroomless } from "./Detail.jsx";
 import { LineChart } from "./LineChart.jsx";
@@ -100,10 +100,11 @@ export function LineCard({ shot, doc, onExpand }) {
       </div>
       {lc?.why ? <p className="dlvnone">{lc.why}</p> : null}
       {lc ? (
-        <p className="dcap">{lc.bottom
+        <p className="dcap">{(lc.bottom
           ? `From above, thrower at the bottom · far end across ×${lc.acrossTop} · `
             + `the delivery across ×${lc.acrossBottom}, a dot every ${lc.every.short}${dotColours(lc.bottom.g)}`
-          : `From above, thrower at the bottom · across ×${lc.acrossTop}`}</p>
+          : `From above, thrower at the bottom · across ×${lc.acrossTop}`)
+          + (lc.estimated ? ` · ${EST_WORDS}` : "")}</p>
       ) : null}
     </section>
   );
