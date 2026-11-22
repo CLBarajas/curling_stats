@@ -15,6 +15,15 @@ def _save(model, path):
                 for k, v in model.state_dict().items()}, path)
 
 
+@pytest.fixture(autouse=True)
+def no_run_device(monkeypatch):
+    """No run's device from the shell: an Apple GPU is only ever asked for,
+    and faked, by the tests below that say so."""
+    from curling_score.detect import device
+    monkeypatch.setenv(device.ENV_VAR, "")
+    monkeypatch.delenv(device.ENV_VAR)
+
+
 @pytest.fixture
 def saved(tmp_path):
     torch.manual_seed(0)
@@ -122,3 +131,96 @@ def test_without_cuda_it_runs_in_float32_on_the_cpu(saved, monkeypatch):
     assert p.dtype == torch.float32 and p.device.type == "cpu"
     out = releasemodel.p_off(model, np.zeros((2, 3, 107, 160), dtype="float32"))
     assert out.shape == (2,)
+
+
+# An Apple GPU, when the run asks for one (--device mps). Nothing here runs on
+# one: MPS is faked, and so is moving a model there.
+
+@pytest.fixture
+def no_cuda(monkeypatch):
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
+
+
+def mps(monkeypatch, *, asked, there=True):
+    from curling_score.detect import device
+    monkeypatch.setenv(device.ENV_VAR, asked or "")
+    if asked is None:
+        monkeypatch.delenv(device.ENV_VAR)
+    monkeypatch.setattr(torch.backends.mps, "is_available", lambda: there)
+
+
+@pytest.mark.parametrize("asked, want", [("mps", True), ("mps:0", True), ("MPS", True),
+                                         ("cpu", False), ("0", False), ("cuda", False),
+                                         (None, False)])
+def test_asked_for_mps_reads_the_run_s_device(monkeypatch, asked, want):
+    mps(monkeypatch, asked=asked)
+    assert releasemodel.asked_for_mps() is want
+
+
+def test_cuda_wins_whatever_was_asked(monkeypatch):
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
+    mps(monkeypatch, asked="mps")
+    assert releasemodel.placement() == "cuda"
+
+
+def test_an_apple_gpu_asked_for_and_there(monkeypatch, no_cuda):
+    mps(monkeypatch, asked="mps")
+    assert releasemodel.placement() == "mps"
+    assert releasemodel.runs_here()
+
+
+def test_an_apple_gpu_not_asked_for_is_not_taken(monkeypatch, no_cuda):
+    mps(monkeypatch, asked=None)
+    monkeypatch.delenv(releasemodel.CPU_ENV_VAR, raising=False)
+    assert releasemodel.placement() == "cpu"
+    assert not releasemodel.runs_here()
+
+
+def test_asked_for_but_not_there_is_the_cpu_and_its_opt_in(monkeypatch, no_cuda):
+    mps(monkeypatch, asked="mps", there=False)
+    monkeypatch.delenv(releasemodel.CPU_ENV_VAR, raising=False)
+    assert releasemodel.placement() == "cpu" and not releasemodel.runs_here()
+    monkeypatch.setenv(releasemodel.CPU_ENV_VAR, "1")
+    assert releasemodel.runs_here()
+
+
+def test_on_an_apple_gpu_it_loads_in_float32(saved, monkeypatch):
+    moved = []
+
+    def to(self, *args, **kw):
+        moved.append(args[0] if args else kw.get("device"))
+        return self
+    monkeypatch.setattr(torch.nn.Module, "to", to)
+    model = releasemodel._load.__wrapped__(str(saved), "mps")
+    assert moved == ["mps"]
+    assert next(model.parameters()).dtype == torch.float32 and not model.training
+
+
+def test_default_model_loads_where_the_run_asked(saved, monkeypatch, no_cuda):
+    mps(monkeypatch, asked="mps")
+    monkeypatch.delenv(releasemodel.CPU_ENV_VAR, raising=False)
+    monkeypatch.setattr(weights, "release_path", lambda: saved)
+    calls = []
+    monkeypatch.setattr(releasemodel, "_load", lambda path, where=None: calls.append((path, where)))
+    releasemodel.default_model()
+    assert calls == [(str(saved), "mps")]
+
+
+def test_without_a_gpu_the_warning_names_the_apple_gpu_too(saved, monkeypatch, no_cuda, caplog):
+    mps(monkeypatch, asked=None)
+    monkeypatch.delenv(releasemodel.CPU_ENV_VAR, raising=False)
+    monkeypatch.setattr(weights, "release_path", lambda: saved)
+    with caplog.at_level("WARNING", logger=releasemodel.log.name):
+        assert releasemodel.default_model() is None
+    assert "--device mps" in caplog.records[-1].getMessage()
+
+
+def test_on_cuda_it_still_loads_in_half_precision(saved, monkeypatch):
+    calls = []
+
+    def cuda(self, *a, **kw):
+        calls.append("cuda")
+        return self
+    monkeypatch.setattr(torch.nn.Module, "cuda", cuda)
+    model = releasemodel._load.__wrapped__(str(saved), "cuda")
+    assert calls == ["cuda"] and next(model.parameters()).dtype == torch.float16

@@ -8,6 +8,7 @@ import tempfile
 import time
 from dataclasses import dataclass, replace
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 
@@ -617,17 +618,49 @@ def load_models(weights, imgsz: int, device, *, skip_longview: bool,
     return detector, broom_model, line_model
 
 
-def load_release_model(line_model, progress=log.info):
+def load_release_model(line_model, progress=log.info, views=None):
     """The hand model, or None: without a line there is no delivery path to
     read the release along, and without weights there is no model. Loaded with
     the others, before any detection runs, so a pinned file that is missing or
-    will not load stops the job at its start."""
+    will not load stops the job at its start.
+
+    ``views``, the run's side views once calibrated: when the model was made
+    for none of them (`release_fits`), it is not loaded. It would read no
+    release, and its weights would still enter the processing version. A live
+    run (`cli._live_models`) loads before it has calibrated, so it gives its
+    club's (`club_side_views`)."""
     if line_model is None:
+        return None
+    if not release_fits(views):
+        if weights_mod.release_path() is not None:
+            progress(f"no release reads: the release model was not made for end cameras, "
+                     f"and none is named for them ({weights_mod.RELEASE_ENV_VAR})")
         return None
     model = releasemodel.default_model()
     if model is not None:
         progress(f"reading releases with {weights_mod.release_path()}")
     return model
+
+
+def release_fits(views) -> bool:
+    """Whether the release model reads on one of ``views``, a run's side
+    views (`releasetime.model_fits`: an end camera is read only by a model
+    named for it). True while none are known: the model is loaded, and
+    named in the processing version, as it always was. `load_release_model`
+    and a live session's processing version (`live.session.VideoPipeline`)
+    both ask this, so a live chart and the recording's analysis agree."""
+    return not views or any(releasetime.model_fits(v) for v in views.values())
+
+
+def club_side_views(club, skip_longview=False):
+    """``club``'s side views as `release_fits` reads them, for a load made
+    before there is a calibration (a live run's models): an end camera per
+    house where the club's cameras facing the thrower are end cameras
+    (Rochester's), each only a stand-in that says so; else None, not known
+    until calibrated."""
+    if skip_longview or club is None or not club.end_cameras:
+        return None
+    return {house: SimpleNamespace(end_camera=True) for house in club.end_cameras}
 
 
 def board_block(got) -> BoardRead:
@@ -1546,7 +1579,7 @@ def analyze(url, root=None, shot_fps=SHOT_FPS, progress=log.info,
     detector, broom_model, line_model = load_models(
         weights, imgsz, device, skip_longview=skip_longview,
         skip_line=skip_line, progress=progress)
-    release_model = load_release_model(line_model, progress)
+    release_model = load_release_model(line_model, progress, views=sideviews)
 
     phase("profile", 0.0, "finding games and ends")
     progress("building activity profile...")

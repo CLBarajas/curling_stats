@@ -559,6 +559,17 @@ class TestVideoSessions:
         watch = make(pstream(1), lambda d: None)
         assert getattr(watch, "fp_recorder", None) is None
 
+    def test_a_league_session_s_pipeline_knows_whether_it_has_a_release_model(self, monkeypatch):
+        # Its processing version names the model only when the session has
+        # one (`VideoPipeline.processing_version`).
+        from curling_score import analyze
+
+        monkeypatch.setattr(analyze, "load_models", lambda *a, **k: ("det", "broom", "line"))
+        for model, want in (("release", True), (None, False)):
+            monkeypatch.setattr(analyze, "load_release_model", lambda *a, m=model, **k: m)
+            make = lane_mod.video_sessions("w.pt", progress=lambda m: None)
+            assert make(stream(1), lambda d: None).pipeline.release is want
+
     def test_each_stream_gets_a_session_and_the_models_load_once(self, monkeypatch):
         from curling_score import analyze
         from curling_score.live import session as live
