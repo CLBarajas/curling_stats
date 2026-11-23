@@ -39,10 +39,10 @@ FPS = 30
 # A mark is the page's copy of a frame's o; anything further from every frame
 # than this is not one of this rock's frames.
 SAME_O = 1e-6
-# Nobody lets go this close to the tee (the earliest on B 11/18 was ~3.8 m): an
-# "off" here, or on a rock's first frame, is a slip, as `mark_release.py`'s
-# page refuses it.
-MIN_OFF_YP = 1.0
+# Nobody lets go behind the tee (the earliest on B 11/18 was 1.05 m past it,
+# Bauman's front end): an "off" there, or on a rock's first frame, is a slip,
+# as `mark_release.py`'s page refuses it.
+MIN_OFF_YP = 0.0
 
 
 def frame_of(frames, o) -> int:

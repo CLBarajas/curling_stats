@@ -449,13 +449,13 @@ class TestMarksFromSession:
             from_session.convert(INDEX, {"B1118-e01r01": 1.0}, marked=None)
 
     def test_off_at_the_tee_is_refused(self):
-        near = [session_rock("B1118-e01r01", 1, 1, "red", yp0=0.08)]
+        near = [session_rock("B1118-e01r01", 1, 1, "red", yp0=-0.5)]
         with pytest.raises(ValueError, match="nobody lets go"):
-            from_session.convert(near, {"B1118-e01r01": round(1.0 + 5 / 30, 4)}, marked=None)
-        # A metre past the tee is taken.
+            from_session.convert(near, {"B1118-e01r01": round(1.0 + 3 / 30, 4)}, marked=None)
+        # Half a metre past the tee, in the house, is taken: some leads let go there.
         doc, _ = from_session.convert(near, {"B1118-e01r01": round(1.0 + 10 / 30, 4)},
                                       marked=None)
-        assert doc["rocks"][0]["yp"] == pytest.approx(1.08)
+        assert doc["rocks"][0]["yp"] == pytest.approx(0.5)
 
     def test_main_says_which_rock_to_mark_again(self, tmp_path):
         session = tmp_path / "session"

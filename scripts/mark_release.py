@@ -71,15 +71,16 @@ AFTER_PATH_S = 1.2
 # hand on it, are out of the picture too by then, and every later frame is the
 # crop's grey border.
 EDGE_M = 0.25
-# The page opens an unmarked rock at its first frame this far past the tee: on
-# B 11/18 the rock is there by frame 20-34, and the earliest release is ~3.8 m
-# (rock 5, E2/R3), so nothing is skipped -- and the point comes from the path,
-# not from a model, so it does not anchor the mark. A marked rock opens at its
-# mark.
-OPEN_YP = 2.0
-# An "off" on a rock's first frame or under this is refused, by the page and by
-# `scripts/release/marks_from_session.py`: nobody lets go at the tee.
-MIN_OFF_YP = 1.0
+# The page opens an unmarked rock at its first frame this far past the tee.
+# Some throwers let go in the house: on B 11/18 (marked 11/23) Bauman's front
+# end let go 1.05-2.6 m past the tee on 12 rocks, so the page opens just past
+# the tee, before any release, and the point comes from the path, not from a
+# model, so it does not anchor the mark. A marked rock opens at its mark.
+OPEN_YP = 0.5
+# An "off" on a rock's first frame or behind the tee is refused, by the page
+# and by `scripts/release/marks_from_session.py`: nobody lets go behind the
+# tee, and the release read's crops start only 0.5 m behind it (FROM_M).
+MIN_OFF_YP = 0.0
 # A mark saves and opens the next rock at once, so the mark keys wait this long
 # after a rock opens, and ignore a held key: a double-tap is not two marks.
 SETTLE_MS = 300

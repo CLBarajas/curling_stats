@@ -358,11 +358,11 @@ PAGE_HARNESS = Path(__file__).resolve().parent / "js" / "mark_release_page.mjs"
 
 
 def page_rock(rid, n=120):
-    # 0.08 m a frame from the tee, as B 11/18's rocks go at ~2.4 m/s.
+    # 0.08 m a frame from a metre behind the tee, as B 11/18's rocks go at ~2.4 m/s.
     return {"id": rid, "tag": "B1118", "end": 1, "rock": int(rid[-2:]), "color": "red",
             "position": "lead",
             "frames": [{"file": f"{rid}_{i:03d}.jpg", "o": round(i / 30 - 0.5, 4),
-                        "yp": round(0.08 * i, 3)} for i in range(n)]}
+                        "yp": round(0.08 * i - 1.0, 3)} for i in range(n)]}
 
 
 PAGE_INDEX = [page_rock(f"B1118-e01r{r:02d}") for r in range(1, 5)]
@@ -390,9 +390,9 @@ class TestThePageInNode:
     def frames(self):
         return self.INDEX[0]["frames"]
 
-    def test_a_rock_opens_where_it_is_two_metres_past_the_tee(self, seen):
+    def test_a_rock_opens_just_past_the_tee(self, seen):
         first = next(i for i, f in enumerate(self.frames()) if f["yp"] >= mark_release.OPEN_YP)
-        assert seen["opens"] == first == 25
+        assert seen["opens"] == first == 19
 
     def test_a_held_or_doubled_key_marks_one_rock(self, seen):
         d = seen["doubled"]
@@ -418,12 +418,12 @@ class TestThePageInNode:
         assert seen["modifiers"] == {"saves": 0, "prevented": False}
 
     def test_a_big_step_and_the_ends(self, seen):
-        assert seen["steps"] == {"at": 25, "up": 55, "down": 0, "end": 119, "home": 0}
+        assert seen["steps"] == {"at": 19, "up": 49, "down": 0, "end": 119, "home": 0}
 
     def test_a_marked_rock_opens_at_its_mark(self, seen):
         b = seen["back"]
-        assert b["opened"] == {"di": 3, "fi": 25}
-        assert b["cant"] == {"di": 2, "fi": 25}
+        assert b["opened"] == {"di": 3, "fi": 19}
+        assert b["cant"] == {"di": 2, "fi": 19}
         assert b["held"] == {"di": 1, "fi": 119}
         assert b["off"] == {"di": 0, "fi": 40}
 
