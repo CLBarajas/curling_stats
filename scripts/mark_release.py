@@ -208,7 +208,9 @@ def shuffled(rocks, seed):
     return out
 
 
-PAGE = """<!doctype html><meta charset=utf-8><title>Mark the release</title>
+PAGE = """<!doctype html><meta charset=utf-8>
+<meta name=viewport content="width=device-width,initial-scale=1">
+<title>Mark the release</title>
 <style>
  body{margin:0;background:#15171a;color:#e8e8e8;font:14px system-ui,sans-serif}
  header{padding:10px 16px;border-bottom:1px solid #2c2f35;display:flex;gap:18px;
@@ -217,9 +219,15 @@ PAGE = """<!doctype html><meta charset=utf-8><title>Mark the release</title>
  .k{background:#24272d;border-radius:5px;padding:2px 7px;font-family:ui-monospace}
  #done{color:#4ade80} #mine{color:#93c5fd} #warn{color:#fca5a5}
  button{font:inherit;padding:7px 14px;border-radius:7px;border:1px solid #3a3f47;
-        background:#24272d;color:#e8e8e8;cursor:pointer}
+        background:#24272d;color:#e8e8e8;cursor:pointer;touch-action:manipulation}
  button.go{background:#2b6cb0;border-color:transparent}
  input[type=range]{width:min(560px,96vw);display:block;margin:0 auto}
+ /* A phone: no keyboard, so no key hints; bigger targets, and a tap does not zoom. */
+ @media (hover:none),(max-width:700px){
+  header{padding:8px 10px;gap:8px 12px;font-size:13px} header .hint{display:none}
+  #img{margin:8px auto} button{padding:11px 14px;margin:3px 1px;font-size:15px}
+  input[type=range]{height:34px}
+ }
 </style>
 <header>
   <strong id=who></strong>
@@ -227,7 +235,7 @@ PAGE = """<!doctype html><meta charset=utf-8><title>Mark the release</title>
   <span id=mine></span>
   <span id=done></span>
   <span id=warn></span>
-  <span style="margin-left:auto">
+  <span class=hint style="margin-left:auto">
     <span class=k>&larr;</span> <span class=k>&rarr;</span> frame &nbsp;
     <span class=k>shift</span> x5 &nbsp; <span class=k>&darr;</span> <span class=k>&uarr;</span> x30
     &nbsp; <span class=k>home</span> <span class=k>end</span> &nbsp;
@@ -239,11 +247,13 @@ PAGE = """<!doctype html><meta charset=utf-8><title>Mark the release</title>
 <input id=bar type=range min=0 value=0 oninput="fi=+this.value;show()">
 <div style="text-align:center;padding:12px 0 20px">
   <button onclick="go(-1)">&lsaquo; rock</button>
+  <button onclick="step(-5)">&laquo; 5</button>
   <button onclick="step(-1)">&larr;</button>
-  <button class=go onclick="mark()">Hand is off here</button>
+  <button class=go onclick="settled(mark)">Hand is off here</button>
   <button onclick="step(1)">&rarr;</button>
-  <button onclick="save('held')">Still on at the end</button>
-  <button onclick="save(null)">Can't tell</button>
+  <button onclick="step(5)">5 &raquo;</button>
+  <button onclick="settled(()=>save('held'))">Still on at the end</button>
+  <button onclick="settled(()=>save(null))">Can't tell</button>
   <button onclick="go(1)">rock &rsaquo;</button>
 </div>
 <p style="max-width:780px;margin:0 auto 40px;color:#9aa0a6">
@@ -252,7 +262,7 @@ PAGE = """<!doctype html><meta charset=utf-8><title>Mark the release</title>
  <em>first frame the throwing hand is clearly off the handle</em> -- not touching
  it any more -- and mark it. If they let go, take hold again and let go again,
  mark the last let-go. If the hand is still on at the last frame, press
- <span class=k>h</span>. Nothing the model saw is drawn.</p>
+ <span class=k>h</span> (Still on at the end). Nothing the model saw is drawn.</p>
 <script>
 let D=[],di=0,fi=0,marks={},saving=false,opened=0;
 const cache={};
@@ -311,6 +321,9 @@ async function save(v){
     if(di<D.length-1) go(1); else show();
   }finally{saving=false;}
 }
+// A mark from a button waits out the same settle as a key: a doubled tap on a
+// phone saves once, and does not mark the next rock where it opens.
+function settled(f){ if(!saving && Date.now()-opened>=SETTLE_MS) f(); }
 function mark(){
   const f=D[di].frames[fi];
   if(fi===0||f.yp<LOW_YP){

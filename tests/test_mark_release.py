@@ -440,3 +440,27 @@ class TestThePageInNode:
         header = mark_release.PAGE.split("<header>")[1].split("</header>")[0]
         for key in ("&uarr;", "&darr;", "x30", "home", "end"):
             assert key in header
+
+
+class TestThePageOnAPhone:
+    def test_it_is_sized_for_the_phone(self):
+        head = mark_release.PAGE.split("<style>")[0]
+        assert 'name=viewport content="width=device-width,initial-scale=1"' in head
+        assert "touch-action:manipulation" in mark_release.PAGE
+
+    def test_the_key_hints_hide_without_a_keyboard(self):
+        assert "@media (hover:none),(max-width:700px)" in mark_release.PAGE
+        assert "header .hint{display:none}" in mark_release.PAGE
+        header = mark_release.PAGE.split("<header>")[1].split("</header>")[0]
+        assert "class=hint" in header
+
+    def test_every_marking_button_waits_out_the_settle(self):
+        buttons = mark_release.PAGE.split("<button")[1:]
+        marking = [b for b in buttons if "mark()" in b or "save(" in b]
+        assert len(marking) == 3
+        assert all("settled(" in b for b in marking)
+        assert "function settled(f){ if(!saving && Date.now()-opened>=SETTLE_MS) f(); }" \
+            in mark_release.PAGE
+
+    def test_five_frame_steps_for_a_thumb(self):
+        assert 'onclick="step(-5)"' in mark_release.PAGE and 'onclick="step(5)"' in mark_release.PAGE
