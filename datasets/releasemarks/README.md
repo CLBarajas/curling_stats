@@ -82,3 +82,20 @@ and in shuffled order: the 12 a hand-on/off model missed worst, and 8 at
 random. The two marks differ by a median 0.06 m and never by more than 0.38 m,
 so a mark is repeatable to about a tenth of a metre; the model's big misses
 were the model's.
+
+Rochester (RCC, end cameras), every rock of the game `chosen` `random` in a seeded
+order, marked by hand by Chris (all `off`, none `held` or null):
+
+| file | tag | game | rocks |
+|---|---|---|---|
+| `rcc-b-1118-v3.json` | B1118 | 11/18 sheet B, Bauman v Ozarowsky (seed 20261122) | 93 of 93 |
+| `rcc-1104-v19.json` | A1104 | 11/4 sheet A, Bauman v Pulli (seed 20261123), marked 2026-11-24 | 83 of 109, the first 83 in seeded order |
+
+`weights/release-rcc1.pt` (md5 8c816c5f04ada0d2fa4457ffd0c2f6ea) is `release1.pt`
+fine-tuned on both (`scripts/release/train.py --init weights/release1.pt --device mps`,
+5 epochs, 2026-11-25). Each game held out in turn: 153 of 176 within 0.5 m (87%),
+median miss 0.15 m, 6 over 1 m (all blue); A1104 out 89%, B1118 out 85%. Thirds
+46 of 46. Bauman is red in both games, so blue is the fairer figure for unseen
+throwers (82%). Its gate, a third game it is not trained on, is D 11/9
+(`out/release-marks/d1109`), not yet marked.
+
