@@ -1116,3 +1116,14 @@ class TestSteadyAtTee:
         assert across[-0.10] == -0.326 and across[0.51] == -0.360
         steps = [abs(b[1] - a[1]) for a, b in zip(got, got[1:])]
         assert max(steps) < 0.015
+
+    def test_a_repeated_frame_moves_with_its_copy(self):
+        # QU4XN1R19TA E5 rock 14 (2026-12-01): a stutter repeated one sighting,
+        # and one copy was moved while the other stayed 3 cm across from it.
+        bumped = self._slide(bump=(0.0, 0.4, -0.05))
+        k = next(i for i, p in enumerate(bumped) if 0.1 <= p[2] <= 0.3)
+        stutter = bumped[:k + 1] + [(bumped[k][0] + 1 / 30, bumped[k][1], bumped[k][2])] + \
+            [(t + 1 / 30, x, yp) for t, x, yp in bumped[k + 1:]]
+        got = L._steady_at_tee(stutter)
+        assert got[k][1] == got[k + 1][1]
+        assert got[k][1] != stutter[k][1]

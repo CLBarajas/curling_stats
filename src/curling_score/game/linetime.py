@@ -1082,6 +1082,15 @@ def _steady_at_tee(pts):
         at, bar = fit
         if abs(xi - at) > bar:
             out[i] = (ti, float(at), ypi)
+    # A stream that stutters repeats a frame: copies of one sample are one
+    # sighting and move together, by the mean of what their windows gave.
+    moved: dict = {}
+    for p, q in zip(pts, out):
+        if p != q:
+            moved.setdefault((p[1], p[2]), []).append(q[1])
+    if moved:
+        out = [(q[0], float(np.mean(moved[(p[1], p[2])])), q[2]) if (p[1], p[2]) in moved else q
+               for p, q in zip(pts, out)]
     return out
 
 
