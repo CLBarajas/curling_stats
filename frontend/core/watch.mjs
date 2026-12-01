@@ -9,6 +9,7 @@
 import { TYPE } from "./constants.mjs";
 import { isBlank, shotVideoTime, typeOf } from "./shots.mjs";
 import { clockText, splitText } from "./stats.mjs";
+import { backToHogText } from "./backhog.mjs";
 import { boardReadable } from "./wire.mjs";
 
 /* The rows of one end.
@@ -50,6 +51,8 @@ export function rockRows(view, ei, leadIn = 0) {
       // The desktop panel's own words, estimate and all. A rock with no split
       // is null rather than a dash: every hogged rock would otherwise carry one.
       splitText: typeof s.long_split_s === "number" ? splitText(s) : null,
+      // Back line to hog line, off the delivery path; null, not a dash, with none.
+      backHogText: backToHogText(s),
       blank: !!isBlank(s),
       tRest: typeof s.t_rest_s === "number" ? s.t_rest_s : null,
       tVideo: shotVideoTime(s, leadIn),

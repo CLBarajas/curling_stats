@@ -3,6 +3,7 @@
   "esbuild": "0.28.2",
   "flags": "3814b6394471718919220a4072fed98a4853a93360e8ea70a4896d47dc55fa9a",
   "sources": {
+    "frontend/core/backhog.mjs": "a4314be58d3ea907b20c972452103b4424b1c0d5740122ded56e56c19c8cbf4e",
     "frontend/core/charts.mjs": "c4bc35fb2c57a5cc83abbca3d1586724cb17f20016e03b11384fbfe5765b6253",
     "frontend/core/constants.mjs": "78642392f41d3ed4a37f9e1abfd123dda1c61fc55d67a82c494e4fb49bfe034d",
     "frontend/core/delivery.mjs": "6cb513200b781548e0bf23447e3eb56e68dfd74c9c95756dd4e4efe19a6867ba",
@@ -11,9 +12,9 @@
     "frontend/core/house.mjs": "94d64eae255dc61ae56b90901710908c5016eee29601b86133d4aeb7717a0631",
     "frontend/core/houseimage.mjs": "081fc2dd6098fb7e45c8b10f16938870ca18da78961efd4e9138a522a4ba7ddb",
     "frontend/core/ice.mjs": "d69e203b48bf33d1b0db2cfd17ed69555d77e6e5502b3c8af700e6acb3c7a989",
-    "frontend/core/index.mjs": "d3a963bbe2c8aba8f559cc619e1545558616eef3287639dcce12c0d6dbe8d7b8",
+    "frontend/core/index.mjs": "c8ca303701143a80ef3e8b802f67c361af3990c4576f2eab2bdec95ed33ed291",
     "frontend/core/labelling.mjs": "cdf0415d0fd3b602dee83cbaff63cce073b42dcbf7a416f961f52df43b768ead",
-    "frontend/core/line.mjs": "6f472181ac66fd581f43dbbd2dcd7466e474266aa2745a360bf8bff94cb86f8f",
+    "frontend/core/line.mjs": "bc8bd306be853747ab45d8b9be5717b63b99c52bf6808846072f98b8cb8c5eec",
     "frontend/core/linechart.mjs": "def1cf0bc8f8a4d85469b4bd4a222f987f0aba06f417628b9cdee83475da4e3b",
     "frontend/core/myshots.mjs": "3ab84420bb611857d57b0ab5b67469c242f5e48a7ac1e1cdaa945ab3c399fd6b",
     "frontend/core/overrides.mjs": "20fe3c8155ed6df0ffcc2f8c394082c61773184cf470ae6011afbe1d4c4413ec",
@@ -28,7 +29,7 @@
     "frontend/core/tablet.mjs": "9458c37883d15605f583ad07dc89a9d736935afd903da99cd779afe48f8e594d",
     "frontend/core/timeline.mjs": "5a1e70510a08c8f031d14ecb45686e66e19475b1bae710d71d73d86d9949b205",
     "frontend/core/video.mjs": "0fe3e71d6e9cfe6cc720df0c4ed48c62e0a53ab3b526edef7b11fa23c0745977",
-    "frontend/core/watch.mjs": "815a8d43bf85f5713c4802bb5e7273d5a64673e6ffbd2a98e27c5ba0a7b8100f",
+    "frontend/core/watch.mjs": "28ce7862db5176fb9a610591f93d7d80aaa4c7a33945e75133bc7e0c689598f2",
     "frontend/core/wire.mjs": "f7d5fd9184377e808700c77115820cc9b0ffdd299c8a3b66040bbca02a4da5da",
     "frontend/runtime/access.mjs": "5fc9b1478a2f5107071ff455951d4e09115f6a07a655b2de3eee97955f03f358",
     "frontend/runtime/auth.mjs": "bb7a457e895a6a7dc0bc4ce7c3561efc4b47d35692c436879bb9288767829557",
@@ -89,13 +90,13 @@
     "frontend/viewer/Side.jsx": "9541c6f45ea38200178e1c93222bb73bf243b5a0fb6dd24bd349b155a697491c",
     "frontend/viewer/Teams.jsx": "600b77cc58d71ff7ce2131452455ab84bbc4989bc69ebc02a95010fac9aa8712",
     "frontend/viewer/ThinkingDialog.jsx": "6e25b3b58cd17c73482af2d66baeda160de4c135c91c9f84a1ddca4d34661a88",
-    "frontend/viewer/Timing.jsx": "41e930b86b8be3991da785138aeb781403a3b10a2dbf5c8c7963520ce5fa3491",
+    "frontend/viewer/Timing.jsx": "afd40ad016de832667ca5f1b0f15ba1ac7b2a257dd98685b370a5c39231d0023",
     "frontend/viewer/ViewOnly.jsx": "64f55d2286440b32e65009598b96d11b7301e91731cc00c261b96441a9d7dcce",
     "frontend/viewer/Watch.jsx": "154dfc4696159136dcc4f9abeada08ec63c49956a693204b5f080437a707b589",
     "frontend/viewer/main.jsx": "af04f91e05fda15d48cdd728938d64b0ce8ceb5a16e6a6d15f1d0f01e8a19cbe"
   },
   "outputs": {
-    "src/curling_score/service/static/site.js": "b4b251b9d87370afbc65037380307f7980be0127abb3c2ce8ce83ec80187999c",
-    "src/curling_score/viewer/app.js": "2c20e5e9318ee7c7016d1c0076fa5ac3eb5ae12ca1ec8ca3d3f30d0e365adbe4"
+    "src/curling_score/service/static/site.js": "fcc502bea52954942b16ec9c3b9ed3f0b2f392f022e439806d8eadf3c180f5f2",
+    "src/curling_score/viewer/app.js": "f60e173a9189349b32a213fe84715736ff034bd92802be360e7af9c63a85bef9"
   }
 }

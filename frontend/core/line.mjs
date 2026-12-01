@@ -8,6 +8,7 @@ import { R, STRIPBOX, WATCH_TABS } from "./constants.mjs";
 import { isSplitEstimated } from "./stats.mjs";
 import { formatOf, lineWithoutBroom } from "./format.mjs";
 import { notThrown } from "./shots.mjs";
+import { backToHogText } from "./backhog.mjs";
 
 export const LINE_SCHEMA = 6;
 // Schema 10: the slide and release lines beside the final one, each at the
@@ -419,9 +420,13 @@ export function lineFigures(shot, doc, n = lineNumbers(shot, doc), { slide = SLI
           n.split_estimated ? "hog line to hog line, estimated" : "hog line to hog line")
     : fig("weight", "Weight", "–", "not timed");
   // After Weight: the two things the thrower set, how hard and how much turn.
+  // Back-to-hog sits after At the hog line, beside the other delivery timing.
+  const bh = backToHogText(shot);
+  const backHog = bh ? fig("backhog", "Back to hog", bh, "back line to hog line")
+    : fig("backhog", "Back to hog", "–", "not timed");
   const withRotation = figs => (spinReadable(doc)
     ? figs.flatMap(f => (f.key === "weight" ? [f, rotationFig(shot, n.turn)] : [f]))
-    : figs);
+    : figs).flatMap(f => (f.key === "hog" ? [f, backHog] : [f]));
   const restFig = n.rest
     ? fig("rest", "Came to rest", zone(n.rest), `${Math.hypot(n.rest.x, n.rest.y).toFixed(1)} m from the button`)
     : fig("rest", "Came to rest", "–", "not matched to a stone");

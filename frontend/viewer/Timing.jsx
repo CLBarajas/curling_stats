@@ -24,6 +24,11 @@ function RockRow({ row, current, onPick }) {
               <span className="sr">long split </span>{row.splitText}
             </span>
           ) : null}
+          {row.backHogText ? (
+            <span className="wsplit" title="Back line to hog line">
+              <span aria-hidden="true">·</span>{" "}{row.backHogText} back-to-hog
+            </span>
+          ) : null}
         </span>
         <span className="wtrack">
           {row.unmeasured ? null

@@ -2817,8 +2817,8 @@ class TestAimFigures:
     """Schema 10: the slide, release and final lines, each at the broom."""
 
     D10 = {"schema_version": 10}
-    LABELS = ["Slide", "Release", "Final", "Hack", "At the hog line", "Weight", "Rotation",
-              "Curl", "Came to rest"]
+    LABELS = ["Slide", "Release", "Final", "Hack", "At the hog line", "Back to hog", "Weight",
+              "Rotation", "Curl", "Came to rest"]
 
     def aim(self, miss, shown=True):
         return {"at_broom": {"x": -1.647 + miss, "miss_m": miss}, "side": None, "shown": shown,
@@ -2915,7 +2915,8 @@ class TestAimFigures:
         old = TestLineFigures().measured()                  # carries confirmed: True
         got, f = self.figs(old, {"schema_version": 9})
         assert [x["label"] for x in got["figures"]] == [
-            "At the broom", "Hack", "At the hog line", "Weight", "Rotation", "Curl", "Came to rest"]
+            "At the broom", "Hack", "At the hog line", "Back to hog", "Weight", "Rotation", "Curl",
+            "Came to rest"]
         assert all(x["tick"] is None for x in got["figures"])
 
     def test_lines_numbers_for_the_report(self):
@@ -6834,7 +6835,8 @@ class TestTheRocksTableColumns:
         return run_js(f"const s = {json.dumps(self.ROCK)}; out(tableColumns([{rows}]).map(c => c.label));")
 
     def test_newest_first_or_oldest_first_the_columns_are_the_same(self):
-        want = ["At the broom", "Hack", "At the hog line", "Weight", "Rotation", "Curl", "Came to rest"]
+        want = ["At the broom", "Hack", "At the hog line", "Back to hog", "Weight", "Rotation", "Curl",
+                "Came to rest"]
         assert self.columns(9, 8) == want
         assert self.columns(8, 9) == want
 
@@ -7150,3 +7152,67 @@ class TestRockNumbers:
         shots = [{"number": 1, "color": "red"}, {"number": 2, "color": "red"}, {"number": 3, "color": "yellow"}]
         assert run_js(self.IMPORT + f"const s = {json.dumps(shots)}; out(s.map((_, i) => rockNumber(s, i, true)));") == [1, 2, 1]
 
+
+
+class TestBackToHog:
+    """Back line to hog line, off the delivery path: the Detail figure and
+    the Timing row's back-to-hog (core/backhog.mjs)."""
+
+    @staticmethod
+    def path(speed=2.2, t0=-2.0, start_yp=-3.0, end_yp=7.4, x=0.05):
+        # [t, y, x] with y house metres from the destination tee, at a steady speed
+        out, yp, t = [], start_yp, t0
+        while yp <= end_yp:
+            out.append([round(t, 4), round(34.747 - yp, 4), x])
+            yp += speed / 30
+            t += 1 / 30
+        return out
+
+    def test_a_steady_rock_reads_its_distance_over_its_speed(self):
+        got = run_js(f"out(backToHog({{line: {{delivery: {json.dumps(self.path())}}}}}));")
+        assert got == pytest.approx((6.401 + 1.829) / 2.2, abs=0.02)
+
+    def test_no_path_or_one_line_short_is_not_timed(self):
+        short = self.path(start_yp=-1.0)        # starts past the back line
+        early = self.path(end_yp=5.0)            # never reaches the hog line
+        got = run_js("out([backToHog({}), backToHog({line: {}}), "
+                     f"backToHog({{line: {{delivery: {json.dumps(short)}}}}}), "
+                     f"backToHog({{line: {{delivery: {json.dumps(early)}}}}})]);")
+        assert got == [None, None, None, None]
+
+    def test_an_impossible_time_is_not_shown(self):
+        crawl = self.path(speed=0.6)             # 13.7 s: not a delivery read right
+        got = run_js(f"out(backToHog({{line: {{delivery: {json.dumps(crawl)}}}}}));")
+        assert got is None
+
+    def test_the_figure_sits_after_at_the_hog_line(self):
+        s = {"line": {"delivery": self.path()}}
+        got = run_js(f"const f = lineFigures({json.dumps(s)}, {{schema_version: 10}}).figures;"
+                     "const i = f.findIndex(x => x.key === 'backhog');"
+                     "out({before: f[i - 1].key, fig: f[i]});")
+        assert got["before"] == "hog"
+        assert got["fig"]["label"] == "Back to hog" and got["fig"]["value"] == "3.7 s"
+        assert got["fig"]["note"] == "back line to hog line"
+
+    def test_a_rock_with_no_path_says_not_timed(self):
+        got = run_js("const f = lineFigures({}, {schema_version: 10}).figures;"
+                     "out(f.find(x => x.key === 'backhog'));")
+        assert got["value"] == "–" and got["note"] == "not timed"
+
+    def test_the_timing_row_carries_it(self):
+        got = run_js(setup(end_four()) + "out(rockRows().map(r => r.backHogText));")
+        assert all(v is None for v in got)      # end_four's rocks have no delivery
+
+    def test_the_ozarowsky_game(self):
+        tl = Path(__file__).resolve().parents[1] / "out/rcc-b-1118-v3/timeline.json"
+        if not tl.exists():
+            tl = Path(__file__).resolve().parents[3] / "out/rcc-b-1118-v3/timeline.json"
+        if not tl.exists():
+            pytest.skip("the Ozarowsky chart is not here")
+        got = run_js(f"const doc = JSON.parse(await (await import('node:fs/promises')).readFile({str(tl)!r}, 'utf8'));"
+                     "const v = doc.games[0].ends.flatMap(e => e.shots).map(backToHog).filter(x => x != null)"
+                     ".sort((a, b) => a - b);"
+                     "out({n: v.length, med: v[Math.floor(v.length / 2)], lo: v[0], hi: v[v.length - 1]});")
+        assert got["n"] == 92
+        assert got["med"] == pytest.approx(3.87, abs=0.05)
+        assert 2.9 <= got["lo"] and got["hi"] <= 4.4
