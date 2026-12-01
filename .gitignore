@@ -141,6 +141,11 @@ frontend/node_modules/
 # game held out, 15 of 16. Crops and results kept on the training box at
 # /data/curling/release.
 !weights/release1.pt
+# release-rcc1: release1 fine-tuned on Rochester's end cameras (datasets/releasemarks
+# rcc-b-1118-v3 and rcc-1104-v19, 176 rocks of two games, 2026-11-25). Each game held
+# out in turn: 153 of 176 within 0.5 m (87%), median miss 0.15 m. Not a replacement
+# for release1, which reads Granite's long cameras; named by CURLING_SCORE_RELEASE_WEIGHTS.
+!weights/release-rcc1.pt
 
 # Member-label images: re-fetchable from the site; the labels and jsonl are the record.
 datasets/member-labels/**/images/

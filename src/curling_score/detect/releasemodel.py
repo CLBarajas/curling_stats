@@ -8,8 +8,9 @@ like `spinmodel.default_model`, so importing this needs no torch, GPU or
 weights.
 
 The weights file is a float16 `state_dict` of :func:`build`'s model. On CUDA
-the model runs in half precision, on the CPU in float32 -- and on the CPU only
-when asked for (`CPU_ENV_VAR`).
+the model runs in half precision; on an Apple GPU in float32, when the run
+asked for one (``--device mps``, `device.ENV_VAR`); on the CPU in float32 --
+and on the CPU only when asked for (`CPU_ENV_VAR`). See `placement`.
 """
 from __future__ import annotations
 
@@ -52,40 +53,72 @@ def prepare(x):
     return (x - NORM[0]) / NORM[1]
 
 
-@functools.lru_cache(maxsize=2)
-def _load(path: str):
+def asked_for_mps() -> bool:
+    """Whether the run asked for an Apple GPU: ``--device mps`` (or
+    ``mps:0``), which reaches every model through `device.ENV_VAR`."""
+    from curling_score.detect import device
+
+    chosen = device.chosen()
+    return chosen is not None and str(chosen).split(":")[0].strip().lower() == "mps"
+
+
+def placement() -> str:
+    """Where the model runs: "cuda" whenever there is a card, as it always
+    has; "mps" when the run asked for an Apple GPU (`asked_for_mps`) and this
+    machine has one; else "cpu". Opt-in, like the other models' device: an
+    Apple GPU does not compute exactly what a CPU does."""
     import torch
 
-    cuda = torch.cuda.is_available()
+    if torch.cuda.is_available():
+        return "cuda"
+    if asked_for_mps() and torch.backends.mps.is_available():
+        return "mps"
+    return "cpu"
+
+
+@functools.lru_cache(maxsize=2)
+def _load(path: str, where: str | None = None):
+    """The model from ``path`` on ``where`` (default `placement`): half
+    precision on CUDA, float32 on an Apple GPU -- the weights are float16
+    already, and half precision there has not been checked against the
+    CPU's -- and float32 on the CPU."""
+    import torch
+
+    where = where or placement()
     model = build()
     # weights_only: a weights file must not be able to unpickle arbitrary code.
     state = torch.load(path, map_location="cpu", weights_only=True)
     model.load_state_dict({k: v.float() if v.is_floating_point() else v
                            for k, v in state.items()})
-    model = model.half().cuda() if cuda else model.float()
+    if where == "cuda":
+        model = model.half().cuda()
+    elif where == "mps":
+        model = model.float().to("mps")
+    else:
+        model = model.float()
     return model.eval()
 
 
 def runs_here() -> bool:
-    """Whether the release read runs on this machine: on a GPU, or on the CPU
-    when `CPU_ENV_VAR` asks for it."""
-    import torch
-
-    return torch.cuda.is_available() or os.environ.get(CPU_ENV_VAR) == "1"
+    """Whether the release read runs on this machine: on a CUDA card, on an
+    Apple GPU the run asked for (`placement`), or on the CPU when
+    `CPU_ENV_VAR` asks for it."""
+    return placement() != "cpu" or os.environ.get(CPU_ENV_VAR) == "1"
 
 
 def default_model():
-    """The release model, or None when none is configured, or when there is
-    no GPU and the CPU was not asked for (`runs_here`)."""
+    """The release model, or None when none is configured, or when it would
+    run on the CPU and the CPU was not asked for (`runs_here`)."""
     from curling_score import weights as weights_mod
     path = weights_mod.release_path()
     if path is None:
         return None
     if not runs_here():
         log.warning("no GPU: the release read is off (~30 s an end on the CPU); "
-                    "set %s=1 to read releases on the CPU", CPU_ENV_VAR)
+                    "set %s=1 to read releases on the CPU, or run with --device mps "
+                    "on an Apple GPU", CPU_ENV_VAR)
         return None
-    return _load(str(path))
+    return _load(str(path), placement())
 
 
 def p_off(model, stacks: np.ndarray) -> np.ndarray:

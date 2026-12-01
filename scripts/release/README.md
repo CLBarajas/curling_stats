@@ -68,6 +68,39 @@ has: cut them again.
 on the training box (`/data/curling/release/` on curling@100.85.240.114): the
 recordings they came from expire after 21 days.
 
+## Rochester's end cameras, on a Mac
+
+Rochester's camera facing the thrower is an end camera, ~16 m from the
+throwing tee and looking down at the thrower, and `release1.pt` misreads it
+(`releasetime.model_fits`). A Rochester model is made from Rochester's own
+marks, the same way:
+
+    # mark: every rock of a game with a delivery path, in a seeded order
+    python scripts/mark_release.py --timeline out/rcc-b-1118-v3/timeline.json \
+        --video ~/.cache/curling_score/videos/QU4XN1R19TA.mp4 \
+        --all --seed 20261122 --tag B1118 --out out/release-marks/b1118 --extract-only
+    python scripts/mark_release.py --out out/release-marks/b1118 --prepared --port 8790
+    # the session's marks as a marks file (source_id is the run)
+    python scripts/release/marks_from_session.py out/release-marks/b1118 \
+        --out datasets/releasemarks/rcc-b-1118-v3.json
+    # cut (CPU), then train on the Apple GPU
+    python scripts/release/cut.py datasets/releasemarks/rcc-b-1118-v3.json ... \
+        --timelines out --videos ~/.cache/curling_score/videos --out out/release-crops
+    python scripts/release/train.py out/release-crops/*.npz --out out/release-run1 \
+        --init <resnet18 state_dict> --device mps
+
+The page opens each rock 2 m past the tee, before any release seen (the
+earliest on B 11/18 was ~3.8 m), and a marked one at its mark; up and down
+step 30 frames. A mark key held down, pressed twice, or pressed during a save
+marks one rock, and an `off` at the tee is refused.
+
+`cut.py --timelines out` finds `out/<run>/timeline.json`. `train.py --device
+mps` trains on the Apple GPU and scores the held-out rocks there too, in
+float32, as `releasemodel._load` runs a `--device mps` analysis. Folds hold
+games out, so scoring needs at least two marked games. `--init` can be
+torchvision's ImageNet ResNet-18 or `weights/release1.pt` (every weight but
+the final layer is taken from it).
+
 ## The labels
 
 Per crop, 0 before the mark's `o` (hand on), 1 from it (off), -1 within two

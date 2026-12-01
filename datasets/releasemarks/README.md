@@ -24,6 +24,18 @@ wrong) -- score the two apart; only `random` is a fair sample.
 Along the sheet one image row is 6-13 cm past the tee on these cameras, so a
 `yp` is good to a few tenths of a metre, not to the centimetre.
 
+Rochester's marks are made the same way on its end cameras, the camera just
+past the throwing end's hog line looking back at the hack. Its picture stops
+just past that hog line, so a rock's frames stop once the rock has left it
+(`mark_release.EDGE_M`), and a hand still on then is `held`. A session is
+written as a marks file by `scripts/release/marks_from_session.py`; its
+`source_id` is the run (`rcc-b-1118-v3`), its `frame` the marked frame's
+index from 0, and every rock of the game is `chosen` `random`, shuffled by the
+file's `seed`, so any first part of it marked in order is a fair sample. Rocks
+added to a session by hand (`--chosen hard --append`) carry no seed; the
+file's is the shuffle's. An `off` on a rock's first frame or under 1 m past the
+tee is refused, by the page and by the converter: nobody lets go there.
+
 Crops for training the release model are no longer cut from the marking
 frames: `scripts/release/cut.py` cuts each marked rock through the production
 crop code (`longview.decode` under a `LaneKeeper`, then
@@ -70,3 +82,32 @@ and in shuffled order: the 12 a hand-on/off model missed worst, and 8 at
 random. The two marks differ by a median 0.06 m and never by more than 0.38 m,
 so a mark is repeatable to about a tenth of a metre; the model's big misses
 were the model's.
+
+Rochester (RCC, end cameras), every rock of the game `chosen` `random` in a seeded
+order, marked by hand by Chris (all `off`, none `held` or null):
+
+| file | tag | game | rocks |
+|---|---|---|---|
+| `rcc-b-1118-v3.json` | B1118 | 11/18 sheet B, Bauman v Ozarowsky (seed 20261122) | 93 of 93 |
+| `rcc-1104-v19.json` | A1104 | 11/4 sheet A, Bauman v Pulli (seed 20261123), marked 2026-11-24 | 83 of 109, the first 83 in seeded order |
+
+`weights/release-rcc1.pt` (md5 8c816c5f04ada0d2fa4457ffd0c2f6ea) is `release1.pt`
+fine-tuned on both (`scripts/release/train.py --init weights/release1.pt --device mps`,
+5 epochs, 2026-11-25). Each game held out in turn: 153 of 176 within 0.5 m (87%),
+median miss 0.15 m, 6 over 1 m (all blue); A1104 out 89%, B1118 out 85%. Thirds
+46 of 46. Bauman is red in both games, so blue is the fairer figure for unseen
+throwers (82%).
+
+Its gate, a game it is not trained on (never train on it):
+
+| file | tag | game | rocks |
+|---|---|---|---|
+| `rcc-d-1109-v12.json` | D1109 | 11/9 sheet D, Lisbon v Egan (seed 20261126), marked 2026-12-01 | 97 of 97 |
+
+These throwers let go early: median 2.0 m past the tee, 74 of 97 under 3 m,
+none past 5 m (1.9 s from the mark to the hog line, against 0.7-0.8 s on the
+two games above). `release-rcc1.pt` read all 97: 90 within 0.5 m (93%), median
+miss 0.14 m, one over 1 m (E2/R3, rock 6, 2.36 m early), about 0.10 m late on
+the median; under 3 m 95%, 3-5 m 87%, red and yellow both 93%. `release1.pt` on
+the same rocks: 58% within 0.5 m, 20 over 1 m, 11 unread.
+

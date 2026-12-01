@@ -902,13 +902,18 @@ class TestPractice:
 
 
 class TestTheReleaseInTheVersion:
-    """The real pipeline names the hand model only where it reads: on a
-    machine with no GPU the read is off (`releasemodel.runs_here`), and a
-    chart that says it read releases it never read would not be redone."""
+    """The real pipeline names the hand model only where it reads: when the
+    session has one (none loads on a machine with no GPU, `releasemodel.runs_here`)
+    and it reads one of the views (`analyze.release_fits`), as `analyze` names
+    it for the recording. A chart that says it read releases it never read
+    would not be redone, and a live chart would not match its re-analysis."""
 
-    def version(self, monkeypatch, tmp_path, runs_here):
+    LONG = {"left": SimpleNamespace(end_camera=False), "right": SimpleNamespace(end_camera=False)}
+    END = {"left": SimpleNamespace(end_camera=True), "right": SimpleNamespace(end_camera=True)}
+
+    @pytest.fixture(autouse=True)
+    def files(self, monkeypatch, tmp_path):
         from curling_score import weights as weights_mod
-        from curling_score.detect import releasemodel
         files = {}
         for name in ("det", "side", "broom", "spin", "release1"):
             files[name] = tmp_path / f"{name}.pt"
@@ -916,16 +921,91 @@ class TestTheReleaseInTheVersion:
         for name, key in (("side_path", "side"), ("broom_path", "broom"),
                           ("spin_path", "spin"), ("release_path", "release1")):
             monkeypatch.setattr(weights_mod, name, lambda key=key: files[key])
-        monkeypatch.setattr(releasemodel, "runs_here", lambda: runs_here)
-        pipe = live.VideoPipeline(weights=files["det"], progress=lambda m: None)
-        return pipe.processing_version({"left": object()})
+        monkeypatch.delenv(weights_mod.RELEASE_ENV_VAR, raising=False)
+        self.det = files["det"]
 
-    def test_a_machine_that_reads_releases_names_the_model(self, monkeypatch, tmp_path):
-        assert "+release-release1-" in self.version(monkeypatch, tmp_path, True)
+    def version(self, release, views):
+        pipe = live.VideoPipeline(weights=self.det, progress=lambda m: None, release=release)
+        return pipe.processing_version(views)
 
-    def test_a_machine_without_a_gpu_does_not(self, monkeypatch, tmp_path):
-        got = self.version(monkeypatch, tmp_path, False)
+    def test_a_session_with_the_model_on_long_cameras_names_it(self):
+        assert "+release-release1-" in self.version(True, self.LONG)
+
+    def test_a_session_without_one_does_not(self):
+        got = self.version(False, self.LONG)
         assert "+spin-spin-" in got and "+release" not in got
+
+    def test_on_end_cameras_it_reads_none_and_is_not_named(self):
+        assert "+release" not in self.version(True, self.END)
+
+    def test_on_end_cameras_with_a_model_named_for_them_it_is(self, monkeypatch):
+        from curling_score import weights as weights_mod
+        monkeypatch.setenv(weights_mod.RELEASE_ENV_VAR, "weights/release-rcc.pt")
+        assert "+release-release1-" in self.version(True, self.END)
+
+    def test_an_apple_gpu_asked_for_names_nothing_the_session_did_not_load(self, monkeypatch):
+        # The review's case: --device mps made runs_here() true, and a
+        # Rochester session that loaded nothing named the model.
+        import torch
+        from curling_score.detect import device
+        monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
+        monkeypatch.setattr(torch.backends.mps, "is_available", lambda: True)
+        monkeypatch.setenv(device.ENV_VAR, "mps")
+        assert "+release" not in self.version(False, self.END)
+        assert "+release" not in self.version(False, self.LONG)
+
+
+class TestTheLiveRunsReleaseModel:
+    """A live run loads its models before it calibrates, so it gives the
+    club's cameras (`analyze.club_side_views`): Rochester's end cameras load
+    no release model, on an Apple GPU or anywhere, unless one is named for them."""
+
+    def models(self, monkeypatch, club, *, named=None):
+        import torch
+        from curling_score import cli, weights as weights_mod
+        from curling_score.detect import device, releasemodel
+        monkeypatch.setattr(analyze, "load_models",
+                            lambda *a, **kw: (None, None, "line"))
+        monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
+        monkeypatch.setattr(torch.backends.mps, "is_available", lambda: True)
+        monkeypatch.setenv(device.ENV_VAR, "mps")
+        monkeypatch.setattr(weights_mod, "release_path", lambda: "weights/release1.pt")
+        if named is None:
+            monkeypatch.delenv(weights_mod.RELEASE_ENV_VAR, raising=False)
+        else:
+            monkeypatch.setenv(weights_mod.RELEASE_ENV_VAR, named)
+        loads = []
+        monkeypatch.setattr(releasemodel, "_load",
+                            lambda path, where=None: loads.append(where) or "model")
+        args = SimpleNamespace(weights="none", imgsz=448, device="mps",
+                               no_longview=False, no_line=False)
+        _w, models = cli._live_models(args, club)
+        return models, loads
+
+    def test_rochester_loads_none(self, monkeypatch):
+        from curling_score import clubs
+        models, loads = self.models(monkeypatch, clubs.ROCHESTER)
+        assert models.release_model is None and loads == []
+
+    def test_rochester_with_a_model_named_for_its_end_cameras_loads_it(self, monkeypatch):
+        from curling_score import clubs
+        models, loads = self.models(monkeypatch, clubs.ROCHESTER, named="weights/release-rcc.pt")
+        assert models.release_model == "model" and loads == ["mps"]
+
+    def test_granite_s_long_cameras_load_it_as_before(self, monkeypatch):
+        from curling_score import clubs
+        for club in (None, clubs.GRANITE):
+            models, loads = self.models(monkeypatch, club)
+            assert models.release_model == "model" and loads == ["mps"]
+
+    def test_the_club_s_views_are_its_end_cameras(self):
+        from curling_score import clubs
+        views = analyze.club_side_views(clubs.ROCHESTER)
+        assert set(views) == set(clubs.ROCHESTER.end_cameras)
+        assert all(v.end_camera for v in views.values())
+        assert analyze.club_side_views(clubs.ROCHESTER, skip_longview=True) is None
+        assert analyze.club_side_views(None) is None
+        assert analyze.club_side_views(clubs.GRANITE) is None
 
 
 def test_the_video_pipeline_calibrates_by_its_club(monkeypatch):

@@ -539,12 +539,14 @@ class VideoPipeline:
     """
 
     def __init__(self, *, weights=None, skip_longview=False, line=True,
-                 progress=log.info, club=None):
+                 progress=log.info, club=None, release=False):
         """``club``: the profile the stream is calibrated by (`clubs`), Granite's
-        when None -- as `analyze.analyze` takes it for a VOD."""
+        when None -- as `analyze.analyze` takes it for a VOD. ``release``: the
+        session's models hold a release model (`analyze.load_release_model`)."""
         self.weights, self.skip_longview = weights, skip_longview
         self.line, self.progress = line, progress
         self.club = club
+        self.release = release
 
     def calibrate(self, path, until_s):
         from curling_score.geometry import layout
@@ -589,14 +591,13 @@ class VideoPipeline:
     def processing_version(self, sideviews):
         from curling_score import version
         from curling_score import weights as weights_mod
-        from curling_score.detect import releasemodel
 
-        # The release model is loaded whenever the line model is, its weights
-        # are there and this machine runs it -- a GPU, or the CPU asked for
-        # (`analyze.load_release_model`, `releasemodel.runs_here`) -- so those
-        # say whether one read the releases.
+        # Named where the session has a release model and it reads one of
+        # these views, as `analyze.analyze` names it for the recording
+        # (`analyze.release_fits`): on end cameras with no model named for
+        # them it reads none, wherever it was loaded.
         return version.processing_version(
             self.weights, weights_mod.side_path(), weights_mod.broom_path(),
             line=self.line and sideviews is not None, spin_weights=weights_mod.spin_path(),
-            release_weights=(weights_mod.release_path() if releasemodel.runs_here()
-                             else None))
+            release_weights=(weights_mod.release_path()
+                             if self.release and analyze.release_fits(sideviews) else None))

@@ -346,6 +346,10 @@ def video_sessions(weights, *, imgsz: int = 448, device=None,
             detector, broom_model, line_model = analyze.load_models(
                 weights, imgsz, device, skip_longview=skip_longview, skip_line=False,
                 progress=progress)
+            # The release model without the club's views: a practice watch in
+            # this lane shares it, on Granite's long cameras, which it was made
+            # for. A league session on end cameras reads nothing with it
+            # (`releasetime.keeper_for`) and does not name it in its version.
             loaded.append(live.Models(
                 detector=detector, broom_model=broom_model, line_model=line_model,
                 release_model=analyze.load_release_model(line_model, progress)))
@@ -397,7 +401,8 @@ def video_sessions(weights, *, imgsz: int = 448, device=None,
             recording=stream.recorder, fmt=format_mod.by_name(job.get("format") or "fours"),
             pipeline=live.VideoPipeline(weights=weights, skip_longview=skip_longview,
                                         line=models.line_model is not None,
-                                        progress=progress, club=club),
+                                        progress=progress, club=club,
+                                        release=models.release_model is not None),
             sheet=_sheet(job), models=models, publish=publish, progress=progress,
             fp_recorder=recorder_for(job))
 

@@ -78,6 +78,46 @@ class TestTheReleaseModel:
         got, calls, said = self.load(monkeypatch, "line", None)
         assert got is None and calls == [1] and said == []
 
+    # Rochester's cameras facing the thrower are end cameras, which the
+    # model is not used on unless one is named for them (model_fits).
+    END = {"left": SimpleNamespace(end_camera=True), "right": SimpleNamespace(end_camera=True)}
+    LONG = {"left": SimpleNamespace(end_camera=False), "right": SimpleNamespace(end_camera=False)}
+
+    def load_on(self, monkeypatch, views, path="weights/release1.pt"):
+        from curling_score import weights as weights_mod
+        from curling_score.detect import releasemodel
+        calls, said = [], []
+        monkeypatch.setattr(releasemodel, "default_model", lambda: calls.append(1) or "model")
+        monkeypatch.setattr(weights_mod, "release_path", lambda: path)
+        got = analyze.load_release_model("line", said.append, views=views)
+        return got, calls, said
+
+    def test_end_cameras_with_no_model_named_for_them_load_none(self, monkeypatch):
+        from curling_score import weights as weights_mod
+        monkeypatch.delenv(weights_mod.RELEASE_ENV_VAR, raising=False)
+        got, calls, said = self.load_on(monkeypatch, self.END)
+        assert got is None and calls == []
+        assert len(said) == 1 and weights_mod.RELEASE_ENV_VAR in said[0]
+
+    def test_end_cameras_and_no_weights_say_nothing(self, monkeypatch):
+        from curling_score import weights as weights_mod
+        monkeypatch.delenv(weights_mod.RELEASE_ENV_VAR, raising=False)
+        got, calls, said = self.load_on(monkeypatch, self.END, path=None)
+        assert got is None and calls == [] and said == []
+
+    def test_end_cameras_with_a_model_named_for_them_load_it(self, monkeypatch):
+        from curling_score import weights as weights_mod
+        monkeypatch.setenv(weights_mod.RELEASE_ENV_VAR, "weights/release-rcc.pt")
+        got, calls, said = self.load_on(monkeypatch, self.END)
+        assert got == "model" and calls == [1]
+
+    def test_long_cameras_load_it_as_before(self, monkeypatch):
+        from curling_score import weights as weights_mod
+        monkeypatch.delenv(weights_mod.RELEASE_ENV_VAR, raising=False)
+        for views in (self.LONG, None, {}):
+            got, calls, _said = self.load_on(monkeypatch, views)
+            assert got == "model" and calls == [1]
+
 
 class KeeperStub:
     """A lane keeper as `build_one_end` handles it."""

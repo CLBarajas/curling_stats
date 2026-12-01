@@ -78,6 +78,11 @@ class Club:
     # CLUB, not by a channel id.
     overhead_model: str | None = None
     side_model: str | None = None
+    # A release model made for this club's cameras, as a file name in
+    # weights/. An end camera is read only by a model named for it
+    # (`releasetime.model_fits`); None leaves the default release1, which
+    # learned Granite's long cameras. CURLING_SCORE_RELEASE_WEIGHTS still wins.
+    release_model: str | None = None
     # What this club's stones really look like, where they are not red and
     # yellow: class colour -> {"name", "color"}. The detector has two classes
     # and everything downstream calls them red and yellow; this only changes
@@ -284,6 +289,9 @@ ROCHESTER = Club("rochester", (
     # long-1 found fewer than one blue stone in four on the end cameras, and
     # half its boxes were not stones (rcc2).
     overhead_model="rcc1b.pt", side_model="rcc2b.pt",
+    # release1 misread these end cameras (11/11); release-rcc1 is it tuned on
+    # B 11/18 and A 11/4 and passed D 11/9 held out (93% within 0.5 m).
+    release_model="release-rcc1.pt",
     stone_display={"yellow": {"name": "Blue", "color": "#4d8ef0"}},
     # The stream's paint is pale (teal #749088, purple #5e5374 on sheet A's
     # overheads); these keep the hues and deepen them enough to read on a page.
