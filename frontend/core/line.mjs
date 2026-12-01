@@ -9,6 +9,7 @@ import { isSplitEstimated } from "./stats.mjs";
 import { formatOf, lineWithoutBroom } from "./format.mjs";
 import { notThrown } from "./shots.mjs";
 import { backToHogText } from "./backhog.mjs";
+import { midsheetOf } from "./midsheet.mjs";
 
 export const LINE_SCHEMA = 6;
 // Schema 10: the slide and release lines beside the final one, each at the
@@ -547,10 +548,17 @@ export function trackPoints(shot) {
   return Array.isArray(t) && t.length >= 2 ? t.map(q => [q[1], q[2]]) : [];
 }
 
+/* What the strip's dotted stretch is, in its captions and labels: an
+ * estimate (core/midsheet.mjs), never something tracked. */
+export const EST_WORDS = "dotted: estimated between the hog lines, where no camera sees the rock";
+/* Whether the strip draws that stretch for this rock. */
+export const hasEstimate = shot => !!stripGeometry(shot)?.est;
+
 /* The Detail strip in pixels, from house metres. null only without a shot:
  * spec §5 wants the sheet, the other stones and the broom drawn even when
  * there is no line to put on it, so the pane never goes blank just because
- * one camera missed one rock. */
+ * one camera missed one rock. `est` is the estimated middle of the sheet
+ * where no camera saw the rock, or null: drawn, never measured from. */
 export function stripGeometry(shot, box = STRIPBOX) {
   if (shot == null) return null;
   const l = shot.line, b = shot.target_broom;
@@ -579,14 +587,19 @@ export function stripGeometry(shot, box = STRIPBOX) {
   // the broom. A doubles rock nobody held a broom for still has its thrown
   // line, extended to the tee (`at_tee`), and where it went.
   const broomless = l && !b && l.at_tee?.x != null;
-  if (!l || (!b && !broomless && !l.final_refused)) return { ...sheet, aim: null, thrown: null, ext: null, path: null, start: null, miss: null };
+  if (!l || (!b && !broomless && !l.final_refused)) return { ...sheet, aim: null, thrown: null, ext: null, est: null, path: null, start: null, miss: null };
   const hp = (l.hog_path || []).map(([y, x]) => [x, y]);
+  // Across the stretch no camera sees (Rochester's middle of the sheet): an
+  // estimate, drawn dotted under the tracked strokes and never measured from.
+  const mid = midsheetOf(shot);
+  const est = mid ? pts(mid.pts.map(([y, x]) => [x, y])) : null;
   const lastY = hp.length ? hp[hp.length - 1][1] : HOG_Y - 3.6;
   if (broomless) {
     return {
       ...sheet, aim: null, miss: null,
       thrown: pts(hp),
       ext: pts([[lineX(shot, lastY), lastY], [lineX(shot, 0), 0]]),
+      est,
       path: l.path?.length >= 2 ? pts(l.path.map(([y, x]) => [x, y])) : null,
       start: l.start ? pt(l.start.x, l.start.y) : null,
     };
@@ -598,6 +611,7 @@ export function stripGeometry(shot, box = STRIPBOX) {
       ...sheet, miss: null, ext: null,
       aim: b && side ? pts([[side === "left" ? -HACK_X_M : HACK_X_M, HACK_Y], [b.x, b.y]]) : null,
       thrown: pts(hp),
+      est,
       path: l.path?.length >= 2 ? pts(l.path.map(([y, x]) => [x, y])) : null,
       start: l.start ? pt(l.start.x, l.start.y) : null,
     };
@@ -609,6 +623,7 @@ export function stripGeometry(shot, box = STRIPBOX) {
     aim: side ? pts([[side === "left" ? -HACK_X_M : HACK_X_M, HACK_Y], [b.x, b.y]]) : null,
     thrown: pts(hp),
     ext: pts([[lineX(shot, lastY), lastY], [lineX(shot, b.y), b.y]]),
+    est,
     path: l.path?.length >= 2 ? pts(l.path.map(([y, x]) => [x, y])) : null,
     start: l.start ? pt(l.start.x, l.start.y) : null,
     miss: Math.abs(miss) <= ON_M ? null
@@ -629,7 +644,7 @@ export function stripShapes(g) {
             ...g.backs.map(y => across(y, "back")), across(g.hack, "hack"),
             { x1: g.w / 2, y1: 0, x2: g.w / 2, y2: g.h, kind: "centre" }],
     stones: g.stones.map(s => ({ x: s.cx, y: s.cy, color: s.color })),
-    aim: g.aim, thrown: g.thrown, ext: g.ext, path: g.path,
+    aim: g.aim, thrown: g.thrown, ext: g.ext, est: g.est, path: g.path,
     broom: g.broom ? { x: g.broom.x - 2, y: g.broom.y - 5, w: 4, h: 10 } : null,
     rest: g.rest, start: g.start,
     miss: g.miss ? { x1: g.miss.x1, y1: g.miss.y, x2: g.miss.x2, y2: g.miss.y, label: g.miss.label,
@@ -673,7 +688,7 @@ export function sideways(s) {
       return { ...l, x1, y1, x2, y2 };
     }),
     stones: s.stones.map(pt),
-    aim: pts(s.aim), thrown: pts(s.thrown), ext: pts(s.ext), path: pts(s.path),
+    aim: pts(s.aim), thrown: pts(s.thrown), ext: pts(s.ext), est: pts(s.est), path: pts(s.path),
     broom, rest: s.rest && pt(s.rest), start: s.start && pt(s.start), miss,
   };
 }
