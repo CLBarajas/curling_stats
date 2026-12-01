@@ -1061,6 +1061,7 @@ STEADY_HALF_S = 0.5
 STEADY_MIN_M = 0.02
 STEADY_K = 4.0
 STEADY_MIN_N = 9
+STEADY_COPY_M = (0.003, 0.01)   # across, along: a repeated frame's sightings
 
 
 def _steady_at_tee(pts):
@@ -1082,16 +1083,22 @@ def _steady_at_tee(pts):
         at, bar = fit
         if abs(xi - at) > bar:
             out[i] = (ti, float(at), ypi)
-    # A stream that stutters repeats a frame: copies of one sample are one
-    # sighting and move together, by the mean of what their windows gave.
+    # A stream that stutters repeats a frame: its copies are one sighting
+    # (read again, they agree to a millimetre or two, not exactly) and move
+    # together, by the mean of what their windows gave.
+    hits = [i for i, (p, q) in enumerate(zip(pts, out)) if p != q]
+    if not hits:
+        return out
+    group = list(range(len(pts)))
+    for i in hits:
+        for j in range(len(pts)):
+            if abs(pts[j][2] - pts[i][2]) <= STEADY_COPY_M[1] and abs(pts[j][1] - pts[i][1]) <= STEADY_COPY_M[0]:
+                group[j] = group[i] = min(group[i], group[j])
     moved: dict = {}
-    for p, q in zip(pts, out):
-        if p != q:
-            moved.setdefault((p[1], p[2]), []).append(q[1])
-    if moved:
-        out = [(q[0], float(np.mean(moved[(p[1], p[2])])), q[2]) if (p[1], p[2]) in moved else q
-               for p, q in zip(pts, out)]
-    return out
+    for i in hits:
+        moved.setdefault(group[i], []).append(out[i][1])
+    return [(q[0], float(np.mean(moved[group[k]])), q[2]) if group[k] in moved else q
+            for k, q in enumerate(out)]
 
 
 def _robust_local(dt, xs):

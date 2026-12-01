@@ -1120,9 +1120,10 @@ class TestSteadyAtTee:
     def test_a_repeated_frame_moves_with_its_copy(self):
         # QU4XN1R19TA E5 rock 14 (2026-12-01): a stutter repeated one sighting,
         # and one copy was moved while the other stayed 3 cm across from it.
+        # Read again, the copies agree to a millimetre or two, not exactly.
         bumped = self._slide(bump=(0.0, 0.4, -0.05))
         k = next(i for i, p in enumerate(bumped) if 0.1 <= p[2] <= 0.3)
-        stutter = bumped[:k + 1] + [(bumped[k][0] + 1 / 30, bumped[k][1], bumped[k][2])] + \
+        stutter = bumped[:k + 1] + [(bumped[k][0] + 1 / 30, bumped[k][1] + 0.0012, bumped[k][2] + 0.004)] + \
             [(t + 1 / 30, x, yp) for t, x, yp in bumped[k + 1:]]
         got = L._steady_at_tee(stutter)
         assert got[k][1] == got[k + 1][1]
