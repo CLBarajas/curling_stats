@@ -224,3 +224,35 @@ def test_on_cuda_it_still_loads_in_half_precision(saved, monkeypatch):
     monkeypatch.setattr(torch.nn.Module, "cuda", cuda)
     model = releasemodel._load.__wrapped__(str(saved), "cuda")
     assert calls == ["cuda"] and next(model.parameters()).dtype == torch.float16
+
+
+class TestTheClubNamesItsReleaseModel:
+    """Rochester's profile names release-rcc1 (`Club.release_model`), so its
+    runs read releases on their end cameras with no environment variable."""
+
+    def test_rochester_names_release_rcc1_on_every_sheet(self):
+        from curling_score import clubs
+        for name in ("rochester", "rochester-b", "rochester-c", "rochester-d", "rochester-bd"):
+            assert clubs.CLUBS[name].release_model == "release-rcc1.pt"
+
+    def test_the_club_s_model_is_the_release_path_and_reads_end_cameras(self, monkeypatch):
+        from types import SimpleNamespace
+        from curling_score import clubs, weights
+        from curling_score.game import releasetime
+        monkeypatch.delenv(weights.RELEASE_ENV_VAR, raising=False)
+        end = SimpleNamespace(end_camera=True)
+        with weights.use_club(clubs.CLUBS["rochester"]):
+            assert weights.release_path().name == "release-rcc1.pt"
+            assert releasetime.model_fits(end)
+        # Outside a Rochester run: release1, and no end camera is read.
+        assert weights.release_path().name == "release1.pt"
+        assert not releasetime.model_fits(end)
+
+    def test_the_variable_still_wins(self, monkeypatch):
+        from types import SimpleNamespace
+        from curling_score import clubs, weights
+        from curling_score.game import releasetime
+        monkeypatch.setenv(weights.RELEASE_ENV_VAR, "none")
+        with weights.use_club(clubs.CLUBS["rochester"]):
+            assert weights.release_path() is None
+            assert not releasetime.model_fits(SimpleNamespace(end_camera=True))

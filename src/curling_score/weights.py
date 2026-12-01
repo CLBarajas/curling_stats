@@ -285,11 +285,12 @@ def spin_path():
     return None
 
 
-def release_path():
+def release_path(club=None):
     """The release model, or None: no model means no release reads, not an error.
 
     Resolved like :func:`spin_path`: ``none`` or unset-and-absent gives None,
-    and a path that is set but missing raises.
+    and a path that is set but missing raises. Without the variable, ``club``
+    (else the one :func:`use_club` set) may name its own (``Club.release_model``).
     """
     chosen = os.environ.get(RELEASE_ENV_VAR)
     if chosen:
@@ -301,7 +302,21 @@ def release_path():
                 f"{RELEASE_ENV_VAR}={chosen} does not exist. Set it to a weights "
                 f"file, or to 'none' for no release reads.")
         return path
+    club_path = _club_model("release_model", club)
+    if club_path is not None:
+        return club_path
     for path in _candidates(RELEASE_NAME):
         if path.is_file():
             return path
     return None
+
+
+def release_named(club=None) -> bool:
+    """Whether a release model has been named rather than defaulted: by the
+    variable (and not 'none'), or by ``club`` (else the one :func:`use_club`
+    set). Only a named model reads an end camera (`releasetime.model_fits`)."""
+    chosen = os.environ.get(RELEASE_ENV_VAR)
+    if chosen is not None and chosen.strip() != "":
+        return chosen.strip().lower() != "none"
+    club = club if club is not None else _active_club
+    return bool(getattr(club, "release_model", None))
