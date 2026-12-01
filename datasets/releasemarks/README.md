@@ -96,6 +96,18 @@ fine-tuned on both (`scripts/release/train.py --init weights/release1.pt --devic
 5 epochs, 2026-11-25). Each game held out in turn: 153 of 176 within 0.5 m (87%),
 median miss 0.15 m, 6 over 1 m (all blue); A1104 out 89%, B1118 out 85%. Thirds
 46 of 46. Bauman is red in both games, so blue is the fairer figure for unseen
-throwers (82%). Its gate, a third game it is not trained on, is D 11/9
-(`out/release-marks/d1109`), not yet marked.
+throwers (82%).
+
+Its gate, a game it is not trained on (never train on it):
+
+| file | tag | game | rocks |
+|---|---|---|---|
+| `rcc-d-1109-v12.json` | D1109 | 11/9 sheet D, Lisbon v Egan (seed 20261126), marked 2026-12-01 | 97 of 97 |
+
+These throwers let go early: median 2.0 m past the tee, 74 of 97 under 3 m,
+none past 5 m (1.9 s from the mark to the hog line, against 0.7-0.8 s on the
+two games above). `release-rcc1.pt` read all 97: 90 within 0.5 m (93%), median
+miss 0.14 m, one over 1 m (E2/R3, rock 6, 2.36 m early), about 0.10 m late on
+the median; under 3 m 95%, 3-5 m 87%, red and yellow both 93%. `release1.pt` on
+the same rocks: 58% within 0.5 m, 20 over 1 m, 11 unread.
 
