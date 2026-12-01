@@ -1054,3 +1054,65 @@ class TestRelinkOnAnEndCamera:
         t_seed = samples[len(samples) // 2][0]
         assert L.relink(samples, 3, t_seed) == \
             L.relink(samples, 3, t_seed, view=END_HOG_VIEW)
+
+
+class TestSteadyAtTee:
+    """`_steady_at_tee`: a box sliding across as the rock crosses its own tee."""
+
+    @staticmethod
+    def _slide(n=60, fps=30.0, v=1.6, yp0=-1.0, x0=-0.30, drift=-0.06, bump=None):
+        """[(t, x, yp)]: a rock sliding at v m/s, x drifting `drift` m a metre;
+        bump = (yp_from, yp_to, metres) adds that much across inside [from, to]."""
+        out = []
+        for k in range(n):
+            t = 100.0 + k / fps
+            yp = yp0 + v * k / fps
+            x = x0 + drift * (yp - yp0)
+            if bump and bump[0] <= yp <= bump[1]:
+                x += bump[2]
+            out.append((t, x, yp))
+        return out
+
+    def test_a_bump_across_at_the_tee_is_put_back_on_the_line(self):
+        clean = self._slide()
+        bumped = self._slide(bump=(0.0, 0.4, -0.05))
+        got = L._steady_at_tee(bumped)
+        assert max(abs(g[1] - c[1]) for g, c in zip(got, clean)) < 0.005
+        assert [g[0] for g in got] == [b[0] for b in bumped]
+        assert [g[2] for g in got] == [b[2] for b in bumped]
+
+    def test_a_straight_slide_is_left_alone(self):
+        clean = self._slide()
+        assert L._steady_at_tee(clean) == clean
+
+    def test_a_bump_away_from_the_tee_is_left_alone(self):
+        bumped = self._slide(yp0=2.0, bump=(3.0, 3.4, -0.05))
+        assert L._steady_at_tee(bumped) == bumped
+
+    def test_a_rock_steered_steadily_across_the_tee_is_left_alone(self):
+        steered = self._slide(drift=-0.15)
+        assert L._steady_at_tee(steered) == steered
+
+    def test_too_few_samples_are_left_alone(self):
+        short = self._slide(n=6, bump=(-0.9, -0.7, -0.05))
+        assert L._steady_at_tee(short) == short
+
+    def test_the_rock_it_was_found_on(self):
+        # QU4XN1R19TA E4 rock 10 (2026-12-01): (t from release, x, metres past the tee)
+        # from the published chart; the slide is straight in the frames.
+        rows = [(0.80, -0.299, -0.55), (0.83, -0.301, -0.48), (0.87, -0.304, -0.40),
+                (0.90, -0.311, -0.35), (0.93, -0.313, -0.29), (0.97, -0.319, -0.20),
+                (1.00, -0.326, -0.10), (1.03, -0.360, -0.01), (1.07, -0.377, 0.09),
+                (1.10, -0.391, 0.17), (1.13, -0.390, 0.22), (1.17, -0.388, 0.28),
+                (1.20, -0.388, 0.34), (1.23, -0.376, 0.38), (1.27, -0.361, 0.44),
+                (1.30, -0.360, 0.51), (1.33, -0.362, 0.59), (1.37, -0.365, 0.66),
+                (1.40, -0.367, 0.73), (1.43, -0.369, 0.81), (1.47, -0.374, 0.87),
+                (1.50, -0.379, 0.93), (1.53, -0.385, 1.01), (1.57, -0.387, 1.09),
+                (1.60, -0.392, 1.14), (1.63, -0.397, 1.21), (1.67, -0.399, 1.27),
+                (1.70, -0.402, 1.35), (1.73, -0.405, 1.41), (1.77, -0.407, 1.50)]
+        got = L._steady_at_tee(rows)
+        across = {round(p[2], 2): p[1] for p in got}
+        assert -0.36 < across[0.17] < -0.33          # was -0.391
+        assert across[-0.10] == -0.326 and across[0.51] == -0.360
+        steps = [abs(b[1] - a[1]) for a, b in zip(got, got[1:])]
+        assert max(steps) < 0.015

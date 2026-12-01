@@ -1038,5 +1038,73 @@ def delivery_path(track, frames: DeliveryFrames, t_release: float) -> tuple:
     if offset is not None and back:
         back = _ease_into(back, offset)
     pts = back + _on_grid(track[i:], t0, DELIVERY_FPS)
-    pts = _collapse_rest(_to_end(pts), t0)
+    pts = _steady_at_tee(_collapse_rest(_to_end(pts), t0))
     return tuple((t - t_release, TEE_Y - yp, x) for t, x, yp in pts)
+
+
+# Where the rock crosses its own tee, the end camera's box can slide across
+# without the rock: on Rochester sheet B 11/18 E4 rock 10 (QU4XN1R19TA, 12/1)
+# the read's own detections stepped 6 cm out and back over 0.45 m while the
+# frames show a straight slide, the box changing shape (its steps along the
+# sheet shrank from 8 cm a frame to 5) as the rock's near edge crossed the
+# button and the 4-foot with the hand on the handle. Not the seam: it sits at
+# 0.66 m there, 0.9 mm across. Over six Rochester games, 98 of the 123
+# samples a local fit flags lie 0-0.5 m past the tee, so only that stretch is
+# mended: a sample further across than STEADY_MIN_M (or STEADY_K robust
+# deviations) from a line through its STEADY_HALF_S neighbours -- a median-
+# slope start, then a quadratic over those that agree -- takes the line's
+# value across. Along, time and every sample elsewhere are left alone: the
+# push-off and late steering, where a thrower really moves the rock, are
+# outside it.
+STEADY_ZONE_M = (-0.75, 1.0)    # metres past the throwing tee
+STEADY_HALF_S = 0.5
+STEADY_MIN_M = 0.02
+STEADY_K = 4.0
+STEADY_MIN_N = 9
+
+
+def _steady_at_tee(pts):
+    """[(t, x, yp)] with across-outliers near the tee moved onto the local line."""
+    if len(pts) < STEADY_MIN_N:
+        return pts
+    t = np.array([p[0] for p in pts], dtype=float)
+    x = np.array([p[1] for p in pts], dtype=float)
+    out = list(pts)
+    for i, (ti, xi, ypi) in enumerate(pts):
+        if not STEADY_ZONE_M[0] <= ypi <= STEADY_ZONE_M[1]:
+            continue
+        w = np.abs(t - ti) <= STEADY_HALF_S + 1e-9
+        if w.sum() < STEADY_MIN_N:
+            continue
+        fit = _robust_local(t[w] - ti, x[w])
+        if fit is None:
+            continue
+        at, bar = fit
+        if abs(xi - at) > bar:
+            out[i] = (ti, float(at), ypi)
+    return out
+
+
+def _robust_local(dt, xs):
+    """(value at dt=0, outlier bar) of a robust quadratic through (dt, xs); None if too few agree."""
+    i, j = np.triu_indices(len(dt), 1)
+    gap = dt[j] - dt[i]
+    ok = gap > 1e-6
+    if not ok.any():
+        return None
+    slope = float(np.median((xs[j] - xs[i])[ok] / gap[ok]))
+    coef = np.array([0.0, slope, float(np.median(xs - slope * dt))])
+    keep = None
+    for _ in range(5):
+        r = xs - np.polyval(coef, dt)
+        base = r if keep is None else r[keep]
+        mad = 1.4826 * float(np.median(np.abs(base - np.median(base))))
+        bar = max(STEADY_MIN_M, STEADY_K * mad)
+        new = np.abs(r) <= bar
+        if new.sum() < STEADY_MIN_N - 3:
+            return None
+        if keep is not None and (new == keep).all():
+            break
+        keep = new
+        coef = np.polyfit(dt[keep], xs[keep], 2)
+    return float(np.polyval(coef, 0.0)), bar
