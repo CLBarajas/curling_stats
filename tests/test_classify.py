@@ -307,6 +307,23 @@ class TestHoggedButCrossedTheFarHogLine:
         far = split_mod.FarCrossing(t=None)
         assert classify.classify(self._hogged(), None, far=far)[0] == classify.HOGGED
 
+    def test_down_the_sheet_at_takeout_weight_is_a_flash(self):
+        # Rochester sheet C 12/2 end 4: thrown through after the end was decided.
+        far = split_mod.FarCrossing(t=114.0)
+        got, conf = classify.classify(self._hogged(), None, t_hog=104.0, far=far)
+        assert got == classify.FLASHED
+        assert conf == classify.CONF_BOUNDARY
+
+    def test_at_takeout_weight_but_the_house_changed_stays_unknown(self):
+        far = split_mod.FarCrossing(t=114.0)
+        delta = {"added": [], "removed": [("red", 0.0, 0.0)], "moved": []}
+        got, _ = classify.classify(self._hogged(), delta, t_hog=104.0, far=far)
+        assert got == classify.UNKNOWN
+
+    def test_a_far_crossing_with_no_near_one_stays_unknown(self):
+        far = split_mod.FarCrossing(t=114.0)
+        assert classify.classify(self._hogged(), None, far=far)[0] == classify.UNKNOWN
+
 
 class TestAHoggedStoneCarriedThroughTheHouse:
     """Rochester sheet D 11/9, end 1 rock 1: hogged, then walked down the

@@ -535,6 +535,62 @@ def _end_views(calib_frames, panels, club, progress, cameras=None, end_camera=Tr
         return None
 
 
+# Where an end camera the club has comes up unusable from the first keyframes,
+# it is fitted again from this many stretches of the video, one after another.
+END_VIEW_RETRY_SPANS = 4
+
+
+def fill_end_views(path, duration_s, panels, club, sideviews, progress=log.info,
+                   spans: int = END_VIEW_RETRY_SPANS, sample=None):
+    """The end cameras the first calibration left out, fitted again from other
+    stretches of the video; the views it did fit are kept as they were.
+
+    An end camera's fit comes from the median of a couple of dozen keyframes,
+    and players standing in front of the house shift that median from one set
+    to the next. A camera close to the ring bar passes on one set and fails on
+    another: Rochester sheet C 12/2 (hQM5Uixcddw), whose right camera fits to
+    4.5 cm on other nights, read 5.0-5.5 cm from most sets and 4.7 cm from
+    one. The live session calibrates again and keeps the side views that read
+    best, so its chart had that camera all game; the whole-video analysis,
+    calibrated once, lost it, and with it every top-house end's count of
+    throws. The bar itself is not moved: a stretch must still pass it.
+
+    ``sample`` is ``(path, start_s, until_s) -> frames``,
+    ``frames.spread_keyframes`` by default.
+    """
+    from curling_score.game import hogtime
+    from curling_score.ingest import frames as F
+
+    wanted = {hogtime.CAMERA_FOR[house] for house in club.end_cameras}
+    have = dict(sideviews or {})
+    if wanted <= set(have) or not duration_s:
+        return sideviews
+    if sample is None:
+        def sample(p, a, b):
+            return F.spread_keyframes(p, b, count=CALIB_FRAMES, start_s=a)
+    step = duration_s / spans
+    for k in range(spans):
+        a, b = k * step, (k + 1) * step
+        missing = wanted - set(have)
+        progress(f"end cameras: fitting {', '.join(sorted(missing))} again from "
+                 f"{a:.0f}-{b:.0f} s")
+        try:
+            frames = sample(path, a, b)
+        except Exception as exc:          # a decode error costs only the retry
+            progress(f"end cameras: {a:.0f}-{b:.0f} s could not be read: {exc}")
+            continue
+        if len(frames) < 2:
+            continue
+        got = _end_views(frames, panels, club, progress) or {}
+        for name in missing & set(got):
+            have[name] = got[name]
+        if wanted <= set(have):
+            break
+    if set(have) != set(sideviews or {}):
+        progress(f"end cameras: {len(have)} of {len(wanted)} fitted after retrying")
+    return have or sideviews
+
+
 def _tie_on_logo(plate, views, rects, cameras, logo_rows, progress):
     """The two long cameras refitted together on a logo both see; the fits
     as they were if it cannot be read or the tie does not close."""
@@ -1601,6 +1657,8 @@ def analyze(url, root=None, shot_fps=SHOT_FPS, progress=log.info,
     progress(f"{len(calib_frames)} calibration frames")
     panels, setups, sideviews = calibrate_from(
         calib_frames, skip_longview=skip_longview, progress=progress, club=club)
+    if not skip_longview and club.end_cameras:
+        sideviews = fill_end_views(path, info.duration_s, panels, club, sideviews, progress)
     phase("calibrate", 1.0, "calibrated")
 
     # Every later pass decodes only the overhead strip, which is about a

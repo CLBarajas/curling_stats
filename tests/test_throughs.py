@@ -3,6 +3,8 @@
 
 from types import SimpleNamespace as NS
 
+import pytest
+
 from curling_score import analyze
 
 
@@ -58,3 +60,34 @@ def test_count_on_refused_when_it_rewrites_the_end():
     close = full[14][1] + 10
     first = _turn(15, first="yellow")        # the first count read other colours
     assert not analyze.counted_on_into_the_gap(_seen(*first), _seen(*full), close, 16)
+
+
+def test_fill_end_views_refits_only_the_missing_camera(monkeypatch):
+    from curling_score.game import hogtime
+
+    houses = {"top": ("left", None), "bottom": ("right", None)}
+    club = NS(end_cameras=houses)
+    names = {hogtime.CAMERA_FOR[h] for h in houses}
+    first = {hogtime.CAMERA_FOR["top"]: "left-fit"}
+    tries = []
+
+    def fake_end_views(frames, panels, club_, progress):
+        tries.append(frames)
+        return ({n: f"refit-{n}" for n in names} if len(tries) == 2
+                else {hogtime.CAMERA_FOR["top"]: "other-left"})
+
+    monkeypatch.setattr(analyze, "_end_views", fake_end_views)
+    got = analyze.fill_end_views("v", 4000.0, None, club, first, progress=lambda *_: None,
+                                 sample=lambda p, a, b: [a, b])
+    assert got[hogtime.CAMERA_FOR["top"]] == "left-fit"           # kept as fitted
+    assert got[hogtime.CAMERA_FOR["bottom"]] == f"refit-{hogtime.CAMERA_FOR['bottom']}"
+    assert len(tries) == 2                                         # stopped once whole
+
+
+def test_fill_end_views_leaves_a_whole_set_alone(monkeypatch):
+    from curling_score.game import hogtime
+
+    club = NS(end_cameras={"top": ("left", None), "bottom": ("right", None)})
+    whole = {hogtime.CAMERA_FOR["top"]: 1, hogtime.CAMERA_FOR["bottom"]: 2}
+    monkeypatch.setattr(analyze, "_end_views", lambda *a: pytest.fail("refitted"))
+    assert analyze.fill_end_views("v", 4000.0, None, club, whole) is whole

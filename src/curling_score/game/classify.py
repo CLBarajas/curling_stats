@@ -146,6 +146,15 @@ def classify(delivery, house_delta=None, *, t_hog=None, v_hog=None, far=None, t_
     # saw.
     if delivery.reason == "hogged":
         if far is not None and far.t is not None:
+            # Timed down the whole sheet at takeout weight, and the house
+            # neither gained it nor lost a stone to it (`release.settle`): it
+            # touched nothing and left play, a flash. Draw weight or slower it
+            # may have stopped short of a house-only overhead, so it stays
+            # unknown. Rochester sheet C 12/2 (hQM5Uixcddw) end 4: rocks 15
+            # and 16, thrown through after the end was decided.
+            sp = split.long_split(delivery, t_hog=t_hog, v_hog=v_hog, far=far)
+            if sp is not None and sp.seconds <= SPLIT_HIT_MAX_S and not _changed(house_delta):
+                return FLASHED, CONF_BOUNDARY
             return UNKNOWN, 0.0
         return HOGGED, CONF_CLEAR_REST
     # Seen thrown, arrival unseen, and a stone went missing from the house
