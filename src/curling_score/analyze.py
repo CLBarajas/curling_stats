@@ -294,6 +294,38 @@ def keeps_the_end_s_time(again_seen, first_s: float) -> bool:
     return bool(gaps[n:]) and max(gaps[:n]) <= max(gaps[n:])
 
 
+def tail_until(game, end):
+    """How far past its close an end's throwing camera may count on: to where
+    the game's next end begins, or None for its last end.
+
+    An end closes when its last stone comes to rest (`segment`), so a rock
+    thrown through the house after that -- the hammer thrown away to keep a
+    blank, or the last rocks of an end already decided -- falls after the
+    close. The next end can't count it either: its throws come from the other
+    end of the sheet, on the other end camera. Rochester sheet C 12/2
+    (hQM5Uixcddw): end 3's last blue slid 36 s after the end's last stone
+    stopped, and end 4's last three after its close, each in a gap the
+    chart left blank."""
+    ends = list(getattr(game, "ends", None) or [])
+    for here, nxt in zip(ends, ends[1:]):
+        if here is end or here.number == end.number:
+            return nxt.start_s if nxt.start_s > end.end_s else None
+    return None
+
+
+def counted_on_into_the_gap(seen, tail_seen, close_s: float, per_end: int) -> bool:
+    """Whether a count carried on past the end's close (`tail_until`) stands:
+    it is an end in turn, it agrees with the first count up to the close, and
+    it only adds slides after it. A slide in the gap that breaks the turn --
+    practice, or the next end's stones being set out -- costs nothing but the
+    second read."""
+    if not sidereleases.census_is_clean(tail_seen, per_end):
+        return False
+    before = [(c, s.t_ref) for c, s in tail_seen if s.t_ref <= close_s]
+    first = [(c, s.t_ref) for c, s in seen if s.t_ref <= close_s]
+    return len(tail_seen) > len(seen) and [c for c, _ in before] == [c for c, _ in first]
+
+
 def run_up_from(prev_end_s, start_s: float, *, crossed_games: bool = False) -> float:
     """Where an end's run-up begins: the moment the previous end closed.
 
@@ -936,11 +968,11 @@ def build_one_end(ctx: EndContext, game, end, prev_end_s, board_score, first_col
     if throw_view is not None and (census or 0 < short <= limit):
         stages.mark("rules")
 
-        def search(t0, turnaround_s, vouched, seen, pairs):
+        def search(t0, turnaround_s, vouched, seen, pairs, t1=end.end_s):
             return sidereleases.lost_rocks(
                 path, throw_view,
                 kept=kept, releases=releases, thrown_by=thrown_by, arrivals=arrivals,
-                house_frames=seq, t0=t0, t1=end.end_s, vouched=vouched,
+                house_frames=seq, t0=t0, t1=t1, vouched=vouched,
                 per_end=fmt.delivered_per_end, whole=census, seen=seen if census else None,
                 pairs=pairs, turnaround_s=turnaround_s)
 
@@ -962,6 +994,18 @@ def build_one_end(ctx: EndContext, game, end, prev_end_s, board_score, first_col
                 lost, seen, pairs = again, again_seen, again_pairs
                 vouched.clear()
                 vouched.update(again_vouched)
+        tail_to = tail_until(game, end)
+        if (census and tail_to is not None
+                and not sidereleases.census_is_clean(seen, fmt.delivered_per_end)):
+            tail_vouched, tail_seen, tail_pairs = set(), [], []
+            tail = search(since, turnaround_s, tail_vouched, tail_seen, tail_pairs, t1=tail_to)
+            stages.mark("lost")
+            if counted_on_into_the_gap(seen, tail_seen, end.end_s, fmt.delivered_per_end):
+                progress(f"    end {end.number}: the throwing camera counted {len(seen)} slide(s) "
+                         f"to the end's close; counted on to the next end, {len(tail_seen)}")
+                lost, seen, pairs = tail, tail_seen, tail_pairs
+                vouched.clear()
+                vouched.update(tail_vouched)
         if lost:
             progress(f"    end {end.number}: {len(lost)} rock(s) the overhead saw at "
                      f"neither end, from the long camera")
