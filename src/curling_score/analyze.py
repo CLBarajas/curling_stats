@@ -1134,7 +1134,7 @@ def build_one_end(ctx: EndContext, game, end, prev_end_s, board_score, first_col
         fmt=fmt,
         before=placed.seed if placed is not None else (),
         base=placement.fill_base(placed, fmt),
-        joined_late=late, first_color=first_color)
+        joined_late=late, first_color=first_color, closed_s=end.end_s)
     lead_missed = 0
     if late:
         while lead_missed < len(shots) and shots[lead_missed].missing:
@@ -1275,7 +1275,8 @@ def build_one_end(ctx: EndContext, game, end, prev_end_s, board_score, first_col
             n_guards = longguards.add(built, view, longguards.stones_reader(path, view),
                                       ctx.guards_from_long_m,
                                       **({} if ctx.guards_after_far_s is None
-                                         else {"after_far_s": ctx.guards_after_far_s}))
+                                         else {"after_far_s": ctx.guards_after_far_s}),
+                                      closed_s=end.end_s)
         progress(f"    end {end.number}: {n_guards} stone(s) placed from the long camera "
                  f"beyond the overhead's view")
     if built.get("placement") is not None:

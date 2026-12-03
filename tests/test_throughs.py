@@ -91,3 +91,57 @@ def test_fill_end_views_leaves_a_whole_set_alone(monkeypatch):
     whole = {hogtime.CAMERA_FOR["top"]: 1, hogtime.CAMERA_FOR["bottom"]: 2}
     monkeypatch.setattr(analyze, "_end_views", lambda *a: pytest.fail("refitted"))
     assert analyze.fill_end_views("v", 4000.0, None, club, whole) is whole
+
+
+# A rock thrown after its end closed, while the house is being cleared.
+
+def test_thrown_while_clearing_by_its_release():
+    from curling_score.game import shots
+
+    rel = NS(t=3417.0)
+    dv = NS(t_enter=3422.0, release=rel)
+    assert shots.thrown_while_clearing(dv, 3325.0)
+    assert not shots.thrown_while_clearing(dv, 3500.0)
+    assert not shots.thrown_while_clearing(dv, None)
+    # No release seen: its entry stands in.
+    assert shots.thrown_while_clearing(NS(t_enter=3400.0, release=None), 3325.0)
+
+
+def _long(color, y):
+    return {"color": color, "x": 0.4, "y": y, "source": "long"}
+
+
+def test_a_guard_swept_away_during_the_clearing_is_no_hit():
+    from curling_score.game import longguards
+
+    guard = _long("red", 2.66)
+    shots = [
+        {"number": 15, "shot_type": "unknown", "t_rest_s": 3360.0, "t_release_s": 3354.6,
+         "stones": [guard]},
+        {"number": 16, "shot_type": "unknown", "t_rest_s": 3428.0, "t_release_s": 3417.0,
+         "stones": []},
+    ]
+    assert longguards.struck_out_front(shots, closed_s=3325.0) == 0
+    assert shots[1]["shot_type"] == "unknown"
+    # Before the close the same disappearance is a hit, as it always was.
+    assert longguards.struck_out_front(shots, closed_s=None) == 1
+
+
+def test_add_carries_the_guards_past_the_close_unread():
+    from curling_score.game import longguards
+
+    reads = []
+
+    def read(t):
+        reads.append(t)
+        return []
+
+    end = {"shots": [
+        {"number": 15, "shot_type": "unknown", "t_rest_s": 3360.0, "t_release_s": 3354.6,
+         "stones": [_long("red", 2.66)]},
+        {"number": 16, "shot_type": "unknown", "t_rest_s": 3428.0, "t_release_s": 3417.0,
+         "stones": []},
+    ], "final_stones": []}
+    longguards.add(end, view=None, read_stones=read, from_m=1.7, closed_s=3300.0)
+    assert reads == []                                  # neither rock is read
+    assert end["shots"][1]["shot_type"] == "unknown"

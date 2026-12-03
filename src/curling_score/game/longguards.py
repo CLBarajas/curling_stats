@@ -105,12 +105,26 @@ def unmatched(a, b, within: float = DEDUPE_M):
             [q for j, q in enumerate(b) if j not in used_b])
 
 
-def add(end: dict, view, read_stones, from_m: float, after_far_s: float = AFTER_FAR_S) -> int:
+def clearing(shot, closed_s) -> bool:
+    """Whether ``shot`` was thrown after its end closed, while the players were
+    clearing (`shots.thrown_while_clearing`)."""
+    t = shot.get("t_release_s")
+    if t is None:
+        t = shot.get("t_video_s")
+    return closed_s is not None and t is not None and t > closed_s
+
+
+def add(end: dict, view, read_stones, from_m: float, after_far_s: float = AFTER_FAR_S,
+        closed_s: float | None = None) -> int:
     """Add the long camera's guards to each rock of a built ``end`` (and its
     final stones). ``read_stones(t)`` gives the ``(edge_row, cx, color)`` of
     the stones the view shows at ``t``; where it has a ``plan``
     (`stones_reader`'s does), that is given the times of every read first, in
-    order. Returns how many long stones it added in all."""
+    order. Returns how many long stones it added in all.
+
+    A rock thrown after ``closed_s``, the end's close (`clearing`), is not
+    read: the guards are swept away by then. It keeps the guards the rock
+    before it left, and `struck_out_front` names it no hit."""
     n, last = 0, []
     shots = end.get("shots") or []
     plan = getattr(read_stones, "plan", None)
@@ -123,13 +137,17 @@ def add(end: dict, view, read_stones, from_m: float, after_far_s: float = AFTER_
             plan([_read_at(shot, next((s for s in shots[i + 1:] if not s.get("missing")), None),
                            after_far_s)
                   for i, shot in enumerate(shots)
-                  if not shot.get("missing") and shot.get("t_rest_s") is not None])
+                  if not shot.get("missing") and shot.get("t_rest_s") is not None
+                  and not clearing(shot, closed_s)])
         except Exception:  # noqa: BLE001
             pass
     for i, shot in enumerate(shots):
         if shot.get("missing") or shot.get("t_rest_s") is None:
             continue
         stones = shot.setdefault("stones", [])
+        if clearing(shot, closed_s):
+            stones.extend(dict(g) for g in last)     # carried, not read: not counted
+            continue
         nxt = next((s for s in shots[i + 1:] if not s.get("missing")), None)
         extra = place(read_stones(_read_at(shot, nxt, after_far_s)), view, stones, from_m)
         if shot.get("delivered_stone_index") is None:
@@ -148,14 +166,15 @@ def add(end: dict, view, read_stones, from_m: float, after_far_s: float = AFTER_
         last = extra
     if last and end.get("final_stones") is not None:
         end["final_stones"].extend(dict(g) for g in last)
-    struck_out_front(shots)
+    struck_out_front(shots, closed_s)
     return n
 
 
-def struck_out_front(shots) -> int:
+def struck_out_front(shots, closed_s: float | None = None) -> int:
     """Name a hit each rock in STRUCK_OUT_FRONT after which a guard the end
     camera read is gone, and stays gone at the next rock's read: the guard
-    goes into the rock's ``house_delta`` as removed. Returns how many."""
+    goes into the rock's ``house_delta`` as removed. Never a rock thrown
+    after ``closed_s`` (`clearing`). Returns how many."""
     from curling_score.game.classify import CONF_HOUSE_CHANGED
 
     read = [i for i, s in enumerate(shots)
@@ -164,7 +183,7 @@ def struck_out_front(shots) -> int:
     hits = 0
     for k, i in enumerate(read[1:], 1):
         shot = shots[i]
-        if shot.get("shot_type") not in STRUCK_OUT_FRONT:
+        if shot.get("shot_type") not in STRUCK_OUT_FRONT or clearing(shot, closed_s):
             continue
         gone = unmatched(longs[read[k - 1]], longs[i])[0]
         if k + 1 < len(read):

@@ -563,9 +563,27 @@ def _with_placeholders(deliveries):
     return out
 
 
+def released_at(dv, thrown_by=None):
+    """When a delivery left the hand: its paired release, its own, or (neither
+    seen) when it entered the house."""
+    rel = (thrown_by or {}).get(id(dv)) or getattr(dv, "release", None)
+    t = getattr(rel, "t", None)
+    return float(t) if t is not None else float(dv.t_enter)
+
+
+def thrown_while_clearing(dv, closed_s, thrown_by=None) -> bool:
+    """Whether ``dv`` was thrown after its end had closed (`analyze.tail_until`'s
+    rocks): the house was being cleared by then, so nothing it showed is this
+    rock's doing. Rochester sheet C 12/2 (hQM5Uixcddw) end 4 rock 16: thrown
+    92 s after the close, stopped by the vice-skip short of the button while
+    the end camera's red guard was swept away -- and the chart called it a hit."""
+    return closed_s is not None and released_at(dv, thrown_by) > closed_s
+
+
 def from_deliveries(deliveries, frames, settle_window_s: float = SETTLE_WINDOW_S,
                     thrown_by=None, fmt=None, before=(), base: int = 0,
-                    joined_late: bool = False, house_frames=None, first_color=None):
+                    joined_late: bool = False, house_frames=None, first_color=None,
+                    closed_s: float | None = None):
     """Build the shot list from observed deliveries.
 
     Not inferred from how the house changed between settled states, which
@@ -593,6 +611,10 @@ def from_deliveries(deliveries, frames, settle_window_s: float = SETTLE_WINDOW_S
     reads ``frames``. The delivery tracking keeps same-colour stones a stone's
     width apart, and two touching stones at rest read closer than that
     (`rocks.ONE_STONE_M`), so the house wants the detector's own frames.
+
+    ``closed_s`` is when the end closed. A rock thrown after it
+    (`thrown_while_clearing`) leaves the house as it found it: the players
+    were already clearing, and what they moved is not this rock's doing.
     """
     from curling_score.detect.rest import stones_in_window, until_disturbed
     from curling_score.game.format import FOURS
@@ -657,6 +679,8 @@ def from_deliveries(deliveries, frames, settle_window_s: float = SETTLE_WINDOW_S
             continue
         stones = houses[seen]
         seen += 1
+        if thrown_while_clearing(dv, closed_s, thrown_by):
+            stones = list(previous)
         thrown = _delivered_index(stones, dv, previous)
         # A stone this rock could not have reached is still where it was.
         # Only the last rock: between rocks the next read settles it, and
