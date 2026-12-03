@@ -190,7 +190,9 @@ class TestAFirstEndCountedShortIsCountedAgainFromTheStart:
         i_clean = body.index("census_is_clean(again_seen, fmt.delivered_per_end)")
         i_time = body.index("keeps_the_end_s_time(again_seen, since + turnaround_s)")
         i_swap = body.index("lost, seen, pairs = again, again_seen, again_pairs")
-        assert i_clean < i_time < i_swap < body.index("        if lost:")
+        # Swapped in before the next step reads it: the count carried on past
+        # the end's close (`tail_until`), then the lost rocks.
+        assert i_clean < i_time < i_swap < body.index("        tail_to = tail_until(")
         assert "vouched.update(again_vouched)" in body[i_swap:]
 
 
